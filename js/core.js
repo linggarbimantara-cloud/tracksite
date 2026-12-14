@@ -1,0 +1,198 @@
+/* ==========================================================================
+   core.js — Firebase (SDK 10.7.1), Autentikasi, Navigasi & helper bersama
+   ========================================================================== */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBm2qs6uhhG7s3tfnUqrVDK2bXbXj7FeEY",
+  authDomain: "tracksite-d1da4.firebaseapp.com",
+  projectId: "tracksite-d1da4",
+  storageBucket: "tracksite-d1da4.firebasestorage.app",
+  messagingSenderId: "496127204075",
+  appId: "1:496127204075:web:28023608df38f9bb843cae"
+};
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
+export const auth = getAuth(app);
+
+/* ---------- Helper bersama ---------- */
+export const ICONS = {
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  cash: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+  grid: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r=".6"/>',
+  route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  swap: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'
+};
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+
+export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+export const pad = n => String(n).padStart(2, '0');
+
+export const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+
+export const toDate = s => { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+
+export const fmtDate = s => DATE_RE.test(s || '') ? toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+export const fmtDay = s => DATE_RE.test(s || '') ? toDate(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+export const daysFrom = s => Math.round((toDate(s) - toDate(todayStr())) / 864e5);
+
+const IDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+
+export const money = n => IDR.format(n || 0);
+
+export const km = n => String(+Number(n || 0).toFixed(2));
+
+export const clock = sec => {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
+};
+
+export const parseClock = v => {
+  v = String(v || '').trim().replace(',', '.');
+  if (!v) return null;
+  if (/^\d+(\.\d+)?$/.test(v)) return Math.round(parseFloat(v) * 60);
+  const m = v.match(/^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/);
+  if (!m) return NaN;
+  return m[3] === undefined ? (+m[1]) * 60 + (+m[2]) : (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
+};
+
+export const dn = x => (x && x.done ? 1 : 0);
+
+export const sortByDate = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.ts || 0) - (a.ts || 0);
+
+export const goalSort = (a, b) => dn(a) - dn(b) || (a.ts || 0) - (b.ts || 0);
+
+export function fill(select, items) {
+  select.innerHTML = items.map(i => Array.isArray(i)
+    ? '<option value="' + esc(i[0]) + '">' + esc(i[1]) + '</option>'
+    : '<option value="' + esc(i) + '">' + esc(i) + '</option>').join('');
+}
+
+export function bindForm(selector, handler) {
+  const form = $(selector);
+  form.addEventListener('submit', e => { e.preventDefault(); handler(); });
+  form.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && e.target.matches('input:not([type="radio"])')) { e.preventDefault(); handler(); }
+  });
+  $('[data-submit]', form).addEventListener('click', handler);
+}
+
+let toastTimer;
+export function toast(message, kind) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.className = 'toast show' + (kind === 'error' ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+/* ---------- Navigasi tab ---------- */
+const TABS = ['home', 'finance', 'tasks', 'goals', 'runs', 'unipath'];
+const TAB_TITLES = { home: 'Home', finance: 'Finance', tasks: 'Task', goals: 'Goal', runs: 'Daily Run', unipath: 'UniPath' };
+let currentTab = 'home';
+
+export function setTab(tab) {
+  if (!TABS.includes(tab)) tab = 'home';
+  currentTab = tab;
+  $$('.module').forEach(m => { m.hidden = m.id !== 'tab-' + tab; });
+  $('.app').classList.toggle('is-home', tab === 'home'); // sidebar tersembunyi hanya di Home
+  const brand = $('.brand');
+  brand.classList.toggle('active', tab === 'home');
+  if (tab === 'home') brand.setAttribute('aria-current', 'page'); else brand.removeAttribute('aria-current');
+  $$('.nav button').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  document.title = TAB_TITLES[tab] + ' | TrackSite';
+}
+
+/* ---------- Login Vault ---------- */
+const EYE_OPEN = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>';
+const EYE_CLOSED = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>';
+
+function togglePassword() {
+  const passInput = $('#ts-pass'), eyeIcon = $('#eye-icon');
+  const reveal = passInput.type === 'password';
+  passInput.type = reveal ? 'text' : 'password';
+  eyeIcon.innerHTML = reveal ? EYE_CLOSED : EYE_OPEN;
+}
+
+async function prosesLoginMaster() {
+  const email = $('#ts-email').value.trim();
+  const pass = $('#ts-pass').value;
+  const btn = $('#btn-ts-login');
+  const errEl = $('#ts-login-error');
+
+  if (!email || !pass) {
+    errEl.innerText = "Harap isi Email dan Kata Sandi terlebih dahulu!";
+    errEl.style.display = 'block';
+    return;
+  }
+
+  errEl.style.display = 'none';
+  btn.innerText = "Memverifikasi Otoritas...";
+  btn.style.background = "#0369a1";
+
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+    btn.innerText = "Akses Diberikan!";
+    btn.style.background = "#0f9d58";
+  } catch (error) {
+    errEl.style.display = 'block';
+    errEl.innerText = "Gagal (" + error.code + "): Periksa kembali email/sandi atau pengaturan Auth Firebase.";
+    btn.innerText = "Otorisasi Akses";
+    btn.style.background = "#0284c7";
+    console.error("Detail Error Login:", error);
+  }
+}
+
+/* Menyiapkan UI inti & gerbang autentikasi. onLogin dipanggil SEKALI setelah user terverifikasi. */
+export function initCoreAuth(onLogin) {
+  $$('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+  $('#storage-note').textContent = 'Synced securely to Cloud.';
+
+  // Brand (Home), menu sidebar, dan kartu pintasan Home sama-sama memakai data-tab.
+  $$('[data-tab]').forEach(el => el.addEventListener('click', () => {
+    setTab(el.dataset.tab);
+    window.scrollTo({ top: 0 });
+  }));
+  setTab(currentTab);
+
+  $('#btn-ts-login').addEventListener('click', prosesLoginMaster);
+  $('#ts-pass').addEventListener('keydown', e => { if (e.key === 'Enter') prosesLoginMaster(); });
+  $('#eye-icon').closest('button').addEventListener('click', togglePassword);
+
+  let listenersStarted = false;
+  onAuthStateChanged(auth, user => {
+    if (user) {
+      $('#login-overlay').style.display = 'none';
+      if (!listenersStarted) { listenersStarted = true; onLogin(); }
+    } else {
+      $('#login-overlay').style.display = 'flex';
+    }
+  });
+}
