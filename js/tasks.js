@@ -1,7 +1,6 @@
 /* tasks.js — Modul Task: Eisenhower Matrix + Status List (koleksi "tasks") */
 import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { db, $, $$, esc, icon, DATE_RE, toDate, fmtDate, daysFrom, fill, bindForm, toast } from './core.js';
-
+import { db, $, $$, esc, icon, DATE_RE, toDate, fmtDate, daysFrom, fill, bindForm, toast, publishData } from './core.js';
 let taskItems = [];
 let taskPrefs = { view: 'matrix', showCompleted: false, completeOpen: false };
 
@@ -197,6 +196,7 @@ export function startTasks() {
   onSnapshot(collection(db, "tasks"), snapshot => {
     taskItems = [];
     snapshot.forEach(docSnap => taskItems.push(normTask({ id: docSnap.id, ...docSnap.data() })));
+    publishData('tasks', taskItems);
     renderTasks();
   });
 }

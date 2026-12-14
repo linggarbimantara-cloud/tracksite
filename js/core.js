@@ -1,9 +1,9 @@
 /* ==========================================================================
-   core.js — Firebase (SDK 10.7.1), Autentikasi, Navigasi & helper bersama
+   core.js — Firebase (SDK 10.7.1), Auth, Navigasi, Tema, Store & Helper
    ========================================================================== */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBm2qs6uhhG7s3tfnUqrVDK2bXbXj7FeEY",
@@ -17,6 +17,32 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+
+/* ---------- Shared Data Store (0 query tambahan ke Firestore) ---------- */
+const store = {
+  finance: [],
+  tasks: [],
+  goals: [],
+  runs: [],
+  unipath: [],
+  unipath_journal: [],
+  unipath_notes: null
+};
+const storeListeners = new Set();
+
+export function publishData(key, value) {
+  store[key] = value;
+  storeListeners.forEach(fn => {
+    try { fn(key, store); } catch (err) { console.error(err); }
+  });
+}
+
+export function getStore() { return store; }
+
+export function subscribeStore(fn) {
+  storeListeners.add(fn);
+  return () => storeListeners.delete(fn);
+}
 
 /* ---------- Helper bersama ---------- */
 export const ICONS = {
@@ -33,43 +59,35 @@ export const ICONS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   chev: '<path d="M6 9l6 6 6-6"/>',
-  calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 19h16"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
 };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
-
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-
 export const pad = n => String(n).padStart(2, '0');
-
 export const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
 export const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-
 export const toDate = s => { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
-
 export const fmtDate = s => DATE_RE.test(s || '') ? toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-
 export const fmtDay = s => DATE_RE.test(s || '') ? toDate(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
-
 export const daysFrom = s => Math.round((toDate(s) - toDate(todayStr())) / 864e5);
 
 const IDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-
 export const money = n => IDR.format(n || 0);
-
 export const km = n => String(+Number(n || 0).toFixed(2));
-
 export const clock = sec => {
   sec = Math.round(sec || 0);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return h ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s);
 };
-
 export const parseClock = v => {
   v = String(v || '').trim().replace(',', '.');
   if (!v) return null;
@@ -80,9 +98,7 @@ export const parseClock = v => {
 };
 
 export const dn = x => (x && x.done ? 1 : 0);
-
 export const sortByDate = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.ts || 0) - (a.ts || 0);
-
 export const goalSort = (a, b) => dn(a) - dn(b) || (a.ts || 0) - (b.ts || 0);
 
 export function fill(select, items) {
@@ -109,6 +125,34 @@ export function toast(message, kind) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
+/* ---------- Tema (Light / Dark Mode) ---------- */
+const THEME_KEY = 'tracksite.theme';
+
+export function getTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+export function applyTheme(theme) {
+  const dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#0F172A' : '#2F6FB5');
+  const btn = $('#btn-theme');
+  if (btn) {
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    btn.title = dark ? 'Ganti ke Light Mode' : 'Ganti ke Dark Mode';
+    const ico = btn.querySelector('.ico');
+    if (ico) ico.innerHTML = icon(dark ? 'sun' : 'moon');
+  }
+  try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
+}
+
+export function toggleTheme() {
+  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  toast(next === 'dark' ? 'Dark Mode aktif' : 'Light Mode aktif');
+}
+
 /* ---------- Navigasi tab ---------- */
 const TABS = ['home', 'finance', 'tasks', 'goals', 'runs', 'unipath'];
 const TAB_TITLES = { home: 'Home', finance: 'Finance', tasks: 'Task', goals: 'Goal', runs: 'Daily Run', unipath: 'UniPath' };
@@ -118,7 +162,7 @@ export function setTab(tab) {
   if (!TABS.includes(tab)) tab = 'home';
   currentTab = tab;
   $$('.module').forEach(m => { m.hidden = m.id !== 'tab-' + tab; });
-  $('.app').classList.toggle('is-home', tab === 'home'); // sidebar tersembunyi hanya di Home
+  $('.app').classList.toggle('is-home', tab === 'home');
   const brand = $('.brand');
   brand.classList.toggle('active', tab === 'home');
   if (tab === 'home') brand.setAttribute('aria-current', 'page'); else brand.removeAttribute('aria-current');
@@ -130,7 +174,7 @@ export function setTab(tab) {
   document.title = TAB_TITLES[tab] + ' | TrackSite';
 }
 
-/* ---------- Login Vault ---------- */
+/* ---------- Login Vault & Logout ---------- */
 const EYE_OPEN = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>';
 const EYE_CLOSED = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>';
 
@@ -170,12 +214,35 @@ async function prosesLoginMaster() {
   }
 }
 
-/* Menyiapkan UI inti & gerbang autentikasi. onLogin dipanggil SEKALI setelah user terverifikasi. */
+export async function logoutMaster() {
+  try {
+    await signOut(auth);
+    const btn = $('#btn-ts-login');
+    if (btn) {
+      btn.innerText = "Otorisasi Akses";
+      btn.style.background = "#0284c7";
+    }
+    toast('Brankas dikunci. Sesi selesai.');
+  } catch (err) {
+    console.error(err);
+    toast('Gagal keluar dari sesi', 'error');
+  }
+}
+
 export function initCoreAuth(onLogin) {
   $$('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
   $('#storage-note').textContent = 'Synced securely to Cloud.';
 
-  // Brand (Home), menu sidebar, dan kartu pintasan Home sama-sama memakai data-tab.
+  let savedTheme = 'light';
+  try { savedTheme = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
+  applyTheme(savedTheme);
+
+  const themeBtn = $('#btn-theme');
+  if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+
+  const logoutBtn = $('#btn-logout');
+  if (logoutBtn) logoutBtn.addEventListener('click', logoutMaster);
+
   $$('[data-tab]').forEach(el => el.addEventListener('click', () => {
     setTab(el.dataset.tab);
     window.scrollTo({ top: 0 });

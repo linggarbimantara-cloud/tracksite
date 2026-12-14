@@ -5,8 +5,7 @@
    Interface modul: initUniPath() (UI lokal) dan startUniPath() (listener).
    ========================================================================== */
 import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { db, $, esc, icon, DATE_RE, todayStr, toDate, daysFrom, toast } from './core.js';
-
+import { db, $, esc, icon, DATE_RE, todayStr, toDate, daysFrom, toast, publishData } from './core.js';
 /* ---------- State & helper lokal modul ---------- */
 const uniData = { items: [], journalEntries: [] };
 const noteEditor = { blocks: [], dirty: false, saveTimer: null };
@@ -321,6 +320,7 @@ function loadNoteSnapshot(snapshot) {
   if (snapshot.metadata.hasPendingWrites || noteEditor.dirty || $('#up-note').contains(document.activeElement)) return;
   try { noteEditor.blocks = snapshot.exists() ? JSON.parse(snapshot.data().json) : JSON.parse(JSON.stringify(NOTE_STARTER_BLOCKS)); }
   catch (e) { noteEditor.blocks = [{ t: 'p', x: '' }]; }
+  publishData('unipath_notes', noteEditor.blocks);
   renderNoteBlocks();
 }
 
@@ -525,7 +525,15 @@ export function initUniPath() {
 }
 
 export function startUniPath() {
-  onSnapshot(collectionRef('unipath'), snapshot => { uniData.items = snapshotToList(snapshot); renderAll(); });
-  onSnapshot(collectionRef('unipath_journal'), snapshot => { uniData.journalEntries = snapshotToList(snapshot); renderAll(); });
+  onSnapshot(collectionRef('unipath'), snapshot => {
+    uniData.items = snapshotToList(snapshot);
+    publishData('unipath', uniData.items);
+    renderAll();
+  });
+  onSnapshot(collectionRef('unipath_journal'), snapshot => {
+    uniData.journalEntries = snapshotToList(snapshot);
+    publishData('unipath_journal', uniData.journalEntries);
+    renderAll();
+  });
   onSnapshot(doc(db, 'unipath_notes', 'canvas'), loadNoteSnapshot);
 }

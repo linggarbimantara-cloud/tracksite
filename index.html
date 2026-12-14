@@ -58,41 +58,82 @@
       <span>TrackSite</span>
     </button>
     <nav class="nav" aria-label="Modules">
+      <button type="button" data-tab="unipath"><span class="ico" data-icon="compass"></span><span>UniPath</span></button>
       <button type="button" data-tab="finance"><span class="ico" data-icon="cash"></span><span>Finance</span></button>
       <button type="button" data-tab="tasks"><span class="ico" data-icon="grid"></span><span>Task</span></button>
       <button type="button" data-tab="goals"><span class="ico" data-icon="target"></span><span>Goal</span></button>
       <button type="button" data-tab="runs"><span class="ico" data-icon="route"></span><span>Daily Run</span></button>
-      <button type="button" data-tab="unipath"><span class="ico" data-icon="compass"></span><span>UniPath</span></button>
     </nav>
-    <p class="side-foot" id="storage-note">Saved in this browser.</p>
+    <div class="side-foot">
+      <div class="side-tools" aria-label="Utilitas">
+        <button type="button" class="side-tool" id="btn-cmd" title="Quick Command (Ctrl+K)"><span class="ico" data-icon="search"></span></button>
+        <button type="button" class="side-tool" id="btn-theme" title="Ganti Tema" aria-pressed="false"><span class="ico" data-icon="moon"></span></button>
+        <button type="button" class="side-tool" id="btn-backup" title="Backup Data (.json)"><span class="ico" data-icon="download"></span></button>
+        <button type="button" class="side-tool danger" id="btn-logout" title="Logout / Kunci Brankas"><span class="ico" data-icon="logout"></span></button>
+      </div>
+      <p id="storage-note">Saved in this browser.</p>
+    </div>
   </aside>
 
   <main class="content" id="app-main">
-    <!-- Home -->
+    <!-- Home (Daily Command Center) -->
     <section class="module" id="tab-home" aria-labelledby="h-home">
-      <img class="home-logo" src="logotracksite.png" alt="TrackSite Logo" width="120" height="120">
-      <h1 id="h-home">TrackSite</h1>
-      <p class="home-lead">Aplikasi pendamping produktivitas untuk mengelola keuangan, mengorganisir tugas, memantau tujuan jangka panjang, serta merekam progres harian menuju kampus impian Anda.</p>
-      <div class="home-cards" role="group" aria-label="Pintasan modul">
-        <button type="button" class="home-card" data-tab="finance"><span class="ico" data-icon="cash"></span><span>Finance</span></button>
-        <button type="button" class="home-card" data-tab="tasks"><span class="ico" data-icon="grid"></span><span>Task</span></button>
-        <button type="button" class="home-card" data-tab="goals"><span class="ico" data-icon="target"></span><span>Goal</span></button>
-        <button type="button" class="home-card" data-tab="runs"><span class="ico" data-icon="route"></span><span>Daily Run</span></button>
-        <button type="button" class="home-card" data-tab="unipath"><span class="ico" data-icon="compass"></span><span>UniPath</span></button>
-      </div>
+      <div class="cc-wrap" id="home-cc"></div>
     </section>
     <!-- Finance -->
     <section class="module" id="tab-finance" aria-labelledby="h-finance" hidden>
-      <header class="module-head">
-        <h1 id="h-finance">Finance</h1>
-        <p>Cash flow across your accounts.</p>
+      <header class="module-head head-split">
+        <div>
+          <h1 id="h-finance">Finance</h1>
+          <p>Cash flow, anggaran bulanan, dan rincian akun Anda.</p>
+        </div>
+        <div class="head-tools">
+          <select id="f-month" class="f-month-sel" aria-label="Filter bulan"></select>
+          <button type="button" class="tool-toggle" id="f-export-csv" title="Unduh transaksi (.csv)">Export CSV</button>
+        </div>
       </header>
+
       <div class="summary">
-        <div class="panel stat total"><span class="label">Total balance</span><span class="value num" id="f-total">Rp 0</span></div>
-        <div class="panel stat"><span class="label">Income this month</span><span class="value num pos" id="f-income">Rp 0</span></div>
-        <div class="panel stat"><span class="label">Expenses this month</span><span class="value num neg" id="f-expense">Rp 0</span></div>
+        <div class="panel stat total"><span class="label">Total balance (all time)</span><span class="value num" id="f-total">Rp 0</span></div>
+        <div class="panel stat"><span class="label" id="f-income-label">Income this month</span><span class="value num pos" id="f-income">Rp 0</span></div>
+        <div class="panel stat"><span class="label" id="f-expense-label">Expenses this month</span><span class="value num neg" id="f-expense">Rp 0</span></div>
       </div>
+
       <div class="panel accounts" id="f-accounts" aria-label="Balance per account"></div>
+
+      <!-- Analisis Pengeluaran & Limit Budget Bulanan -->
+      <div class="f-analytics">
+        <div class="panel">
+          <div class="list-head">
+            <h2>Pengeluaran per Kategori</h2>
+            <span class="muted num" id="f-chart-total"></span>
+          </div>
+          <div id="f-chart"></div>
+        </div>
+
+        <div class="panel">
+          <div class="list-head">
+            <h2>Budget Bulanan</h2>
+            <span class="muted" id="f-budget-month"></span>
+          </div>
+          <div id="f-budget-list"></div>
+          <details class="f-budget-cfg">
+            <summary>+ Atur / ubah limit budget</summary>
+            <form class="form-stack" id="f-budget-form" style="margin-top:12px">
+              <div class="field">
+                <label for="f-b-cat">Kategori</label>
+                <select id="f-b-cat"></select>
+              </div>
+              <div class="field">
+                <label for="f-b-limit">Limit / bulan (IDR)</label>
+                <input id="f-b-limit" type="number" min="1000" step="any" inputmode="numeric" placeholder="misal: 300000" required>
+              </div>
+              <button type="button" class="btn full" data-submit>Simpan Limit Budget</button>
+            </form>
+          </details>
+        </div>
+      </div>
+
       <div class="split">
         <form class="panel form-panel" id="f-form">
           <h2>New transaction</h2>
@@ -118,8 +159,15 @@
             <button type="button" class="btn full" data-submit>Add transaction</button>
           </div>
         </form>
+
         <div class="panel">
-          <div class="list-head"><h2>Recent transactions</h2><span class="muted" id="f-count"></span></div>
+          <div class="list-head">
+            <h2>Transactions</h2>
+            <span class="muted" id="f-count"></span>
+          </div>
+          <div class="f-search-wrap">
+            <input type="search" id="f-search" placeholder="Cari kategori, catatan, atau akun..." autocomplete="off">
+          </div>
           <ul id="f-list"></ul>
         </div>
       </div>
@@ -154,27 +202,121 @@
     <section class="module" id="tab-goals" aria-labelledby="h-goals" hidden>
       <header class="module-head">
         <h1 id="h-goals">Goal</h1>
-        <p>Short-term and long-term goals in one place.</p>
+        <p>Pantau progres target jangka pendek &amp; panjang dengan milestone atau target angka.</p>
       </header>
-      <form class="panel form-grid f-goal" id="g-form">
-        <div class="field"><label for="g-title">Goal title</label><input id="g-title" type="text" maxlength="100" placeholder="What do you want to achieve?" autocomplete="off" required></div>
-        <div class="field"><label for="g-type">Type</label>
-          <select id="g-type"><option value="short">Short-term</option><option value="long">Long-term</option></select>
+
+      <div class="run-stats" id="g-stats"></div>
+
+      <form class="panel form-grid f-goal-pro" id="g-form">
+        <div class="field g-span2">
+          <label for="g-title">Goal title</label>
+          <input id="g-title" type="text" maxlength="100" placeholder="Apa yang ingin kamu capai?" autocomplete="off" required>
         </div>
-        <div class="field"><label for="g-time">Timeframe</label><select id="g-time"></select></div>
-        <div class="field wide"><label for="g-desc">Description</label><textarea id="g-desc" rows="2" maxlength="300" placeholder="Details, or how you will know it is done"></textarea></div>
+        <div class="field">
+          <label for="g-cat">Kategori</label>
+          <select id="g-cat"></select>
+        </div>
+        <div class="field">
+          <label for="g-type">Type</label>
+          <select id="g-type">
+            <option value="short">Short-term</option>
+            <option value="long">Long-term</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="g-time">Timeframe</label>
+          <select id="g-time"></select>
+        </div>
+        <div class="field">
+          <label for="g-date">Target tanggal (opsional)</label>
+          <input id="g-date" type="date">
+        </div>
+        <div class="field">
+          <label for="g-mode">Cara ukur progres</label>
+          <select id="g-mode">
+            <option value="milestone">Milestone (daftar langkah)</option>
+            <option value="numeric">Target Angka (kuantitatif)</option>
+          </select>
+        </div>
+
+        <div class="g-num-fields full" id="g-num-fields" hidden>
+          <div class="field">
+            <label for="g-target">Target akhir</label>
+            <input id="g-target" type="number" min="1" step="any" inputmode="decimal" placeholder="misal: 3000000 atau 12">
+          </div>
+          <div class="field">
+            <label for="g-unit">Satuan</label>
+            <input id="g-unit" type="text" maxlength="20" placeholder="misal: Rp, Buku, km, Soal" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="g-current">Progres awal</label>
+            <input id="g-current" type="number" min="0" step="any" inputmode="decimal" value="0">
+          </div>
+        </div>
+
+        <div class="field g-span2">
+          <label for="g-desc">Deskripsi / kriteria selesai (opsional)</label>
+          <input id="g-desc" type="text" maxlength="200" placeholder="Catatan singkat atau tolok ukur keberhasilan..." autocomplete="off">
+        </div>
         <button type="button" class="btn" data-submit>Add goal</button>
       </form>
+
+      <div class="g-filters" id="g-filters" role="group" aria-label="Filter kategori goal"></div>
       <div id="g-groups"></div>
     </section>
 
     <!-- Daily Run -->
     <section class="module" id="tab-runs" aria-labelledby="h-runs" hidden>
-      <header class="module-head">
-        <h1 id="h-runs">Daily Run</h1>
-        <p>Log each run and track your pace.</p>
+      <header class="module-head head-split">
+        <div>
+          <h1 id="h-runs">Daily Run</h1>
+          <p>Log jarak lari, target mingguan, dan pantau tren pace Anda.</p>
+        </div>
+        <div class="head-tools">
+          <select id="r-month" class="f-month-sel" aria-label="Filter bulan lari"></select>
+        </div>
       </header>
+
       <div class="run-stats" id="r-stats"></div>
+
+      <!-- Ringkasan Pencapaian Bulan Lalu -->
+      <div class="panel r-recap" id="r-prev-recap" hidden></div>
+
+      <!-- Target Jarak Mingguan & Grafik Tren Pace -->
+      <div class="r-analytics">
+        <div class="panel">
+          <div class="list-head">
+            <h2>Target Jarak Mingguan</h2>
+            <span class="pill" id="r-weekly-badge">Belum diatur</span>
+          </div>
+          <div class="r-weekly-head">
+            <strong class="num" id="r-weekly-text">0 km</strong>
+            <span class="muted" id="r-weekly-sub">Senin – Minggu ini</span>
+          </div>
+          <div class="r-prog-track">
+            <div class="r-prog-fill" id="r-weekly-bar" style="width:0%"></div>
+          </div>
+          <details class="f-budget-cfg">
+            <summary>+ Atur / ubah target mingguan</summary>
+            <form class="form-stack" id="r-target-form" style="margin-top:12px">
+              <div class="field full">
+                <label for="r-target-input">Target jarak per minggu (km)</label>
+                <input id="r-target-input" type="number" min="0.5" step="any" inputmode="decimal" placeholder="misal: 15" required>
+              </div>
+              <button type="button" class="btn full" data-submit>Simpan Target Mingguan</button>
+            </form>
+          </details>
+        </div>
+
+        <div class="panel">
+          <div class="list-head">
+            <h2>Tren Pace (min/km)</h2>
+            <span class="muted num" id="r-pace-best"></span>
+          </div>
+          <div id="r-pace-chart"></div>
+        </div>
+      </div>
+
       <div class="split">
         <form class="panel form-panel" id="r-form">
           <h2>New run</h2>
@@ -188,7 +330,7 @@
           </div>
         </form>
         <div>
-          <div class="list-head"><h2>Run history</h2><span class="muted" id="r-count"></span></div>
+          <div class="list-head"><h2 id="r-list-title">Run history</h2><span class="muted" id="r-count"></span></div>
           <div class="run-grid" id="r-list"></div>
         </div>
       </div>
@@ -324,6 +466,16 @@
   </main>
 </div>
 
+<div class="cmd-backdrop" id="cmd-modal" hidden>
+  <div class="cmd-box" role="dialog" aria-modal="true" aria-label="Quick Command">
+    <div class="cmd-head">
+      <span class="ico" data-icon="search"></span>
+      <input type="text" id="cmd-input" placeholder="Cari menu, tugas, transaksi, atau aksi (Export, Dark Mode)..." autocomplete="off">
+      <kbd>ESC</kbd>
+    </div>
+    <ul class="cmd-list" id="cmd-list"></ul>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:24px">TrackSite needs JavaScript to run.</p></noscript>
 
