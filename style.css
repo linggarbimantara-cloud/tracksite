@@ -922,7 +922,7 @@ button.sg-head{width:auto;cursor:pointer}
   .f-card-total .value{font-size:28px}
 }
 
-/* ---------- Mobile Bottom Nav: GoPay-Style Center Home Dock ---------- */
+/* ---------- Mobile Bottom Nav: Integrated Flow Dock ---------- */
 @media (max-width: 900px) {
   .sidebar {
     position: fixed;
@@ -932,17 +932,96 @@ button.sg-head{width:auto;cursor:pointer}
     top: auto;
     width: 100%;
     height: auto;
-    padding: 10px 8px calc(8px + env(safe-area-inset-bottom, 0px));
-    display: block;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
     background: var(--surface);
     border-top: 1px solid var(--line-strong);
-    box-shadow: 0 -6px 24px -10px rgba(15, 23, 42, 0.12);
+    box-shadow: 0 -4px 20px -10px rgba(15, 23, 42, 0.1);
     z-index: 40;
     overflow: visible;
   }
 
-  /* 5 Tab Modul Simetris Penuh */
+  .sidebar .side-foot {
+    display: none !important;
+  }
+
+  /* Wrapper Logo Home + Lengkungan */
+  .f-home-dock {
+    position: absolute;
+    top: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 64px;
+    height: 64px;
+    display: grid;
+    place-items: center;
+    transition: top 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 44;
+  }
+
+  .f-home-dock::before {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    width: 84px;
+    height: 42px;
+    border-radius: 42px 42px 0 0;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-bottom: 0;
+    box-shadow: 0 -4px 16px -8px rgba(15, 23, 42, 0.12);
+    transform: translateY(22px);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: -1;
+  }
+
+  /* Tombol Logo TrackSite (Home) */
+  .sidebar .brand {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong, #1e4e8c) 100%);
+    border: 3px solid var(--page);
+    box-shadow: 0 4px 12px -3px rgba(47, 111, 181, 0.4);
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
+  }
+
+  .sidebar .brand:active {
+    transform: scale(0.93);
+  }
+
+  .sidebar .brand span {
+    display: none !important;
+  }
+
+  .sidebar .brand img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+
+  /* State Muncul Penuh Saat Scroll Bawah / Diketuk */
+  .sidebar.logo-popped .f-home-dock {
+    top: -54px;
+    z-index: 48;
+  }
+
+  .sidebar.logo-popped .f-home-dock::before {
+    transform: translateY(0);
+  }
+
+  /* 5 Tombol Menu Simetris & Tetap di Depan Saat Logo Setengah Tersembunyi */
   .sidebar .nav {
+    position: relative;
+    z-index: 46;
+    background: var(--surface);
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
@@ -958,68 +1037,15 @@ button.sg-head{width:auto;cursor:pointer}
     gap: 3px;
     width: 100%;
     min-height: 48px;
-    padding: 6px 2px;
+    padding: 5px 2px;
     border-radius: 12px;
     font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
   }
 
-  /* Tombol Home Mengambang di Tengah Atas Bar (Ala GoPay) */
-  .sidebar .brand {
-    position: fixed;
-    left: 50%;
-    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-    transform: translateX(-50%);
-    width: 50px;
-    height: 50px;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    place-items: center;
-    border-radius: 18px;
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong, #1e4e8c) 100%);
-    color: #fff;
-    border: 4px solid var(--page);
-    box-shadow: 0 6px 16px -4px rgba(47, 111, 181, 0.45);
-    z-index: 45;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-
-  .sidebar .brand:active {
-    transform: translateX(-50%) scale(0.94);
-  }
-
-  .sidebar .brand[aria-current="page"],
-  .sidebar .brand.is-active {
-    box-shadow: 0 0 0 2.5px var(--accent), 0 8px 20px -4px rgba(47, 111, 181, 0.55);
-  }
-
-  .sidebar .brand > span:not(.brand-mark),
-  .sidebar .brand-text,
-  .sidebar .brand-sub {
-    display: none !important;
-  }
-
-  .sidebar .brand .brand-mark {
-    width: 100%;
-    height: 100%;
-    border-radius: 14px;
-    background: transparent;
-    box-shadow: none;
-    display: grid;
-    place-items: center;
-  }
-
-  .sidebar .brand svg,
-  .sidebar .brand img {
-    width: 24px;
-    height: 24px;
-  }
-
-  /* Ruang napas bawah konten agar tidak tertutup dock melayang */
   main,
   .main {
-    padding-bottom: 114px;
+    padding-bottom: 92px;
   }
 }

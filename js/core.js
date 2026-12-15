@@ -263,3 +263,56 @@ export function initCoreAuth(onLogin) {
     }
   });
 }
+/* ---------- Mobile Home Dock Pop-Up Trigger ---------- */
+(() => {
+  const initMobileHomeDock = () => {
+    const sidebar = document.querySelector('.sidebar');
+    const homeDock = document.querySelector('.f-home-dock');
+    const mainEl = document.querySelector('main, .main');
+    if (!sidebar || !homeDock) return;
+
+    const isMobile = () => window.innerWidth <= 900;
+
+    // 1. Munculkan penuh saat scroll mentok ke bawah
+    const checkScrollBottom = () => {
+      if (!isMobile()) return;
+      const winBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
+      const mainBottom = mainEl && mainEl.scrollHeight > mainEl.clientHeight
+        ? mainEl.scrollTop + mainEl.clientHeight >= mainEl.scrollHeight - 24
+        : false;
+
+      if (winBottom || mainBottom) {
+        sidebar.classList.add('logo-popped');
+      } else {
+        sidebar.classList.remove('logo-popped');
+      }
+    };
+
+    window.addEventListener('scroll', checkScrollBottom, { passive: true });
+    if (mainEl) mainEl.addEventListener('scroll', checkScrollBottom, { passive: true });
+
+    // 2. Ketuk pertama memunculkan logo penuh, ketuk kedua masuk ke Homebase
+    homeDock.addEventListener('click', (e) => {
+      if (!isMobile()) return;
+      if (!sidebar.classList.contains('logo-popped')) {
+        e.preventDefault();
+        e.stopPropagation();
+        sidebar.classList.add('logo-popped');
+      }
+    }, true);
+
+    // 3. Turunkan kembali logo jika mengetuk area luar dock
+    document.addEventListener('click', (e) => {
+      if (!isMobile()) return;
+      if (!homeDock.contains(e.target)) {
+        sidebar.classList.remove('logo-popped');
+      }
+    });
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMobileHomeDock);
+  } else {
+    initMobileHomeDock();
+  }
+})();
