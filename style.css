@@ -921,3 +921,105 @@ button.sg-head{width:auto;cursor:pointer}
 @media (max-width:560px){
   .f-card-total .value{font-size:28px}
 }
+
+/* ---------- Mobile Bottom Nav: GoPay-Style Center Home Dock ---------- */
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    height: auto;
+    padding: 10px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    display: block;
+    background: var(--surface);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: 0 -6px 24px -10px rgba(15, 23, 42, 0.12);
+    z-index: 40;
+    overflow: visible;
+  }
+
+  /* 5 Tab Modul Simetris Penuh */
+  .sidebar .nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .sidebar .nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    min-height: 48px;
+    padding: 6px 2px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* Tombol Home Mengambang di Tengah Atas Bar (Ala GoPay) */
+  .sidebar .brand {
+    position: fixed;
+    left: 50%;
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    width: 50px;
+    height: 50px;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong, #1e4e8c) 100%);
+    color: #fff;
+    border: 4px solid var(--page);
+    box-shadow: 0 6px 16px -4px rgba(47, 111, 181, 0.45);
+    z-index: 45;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .sidebar .brand:active {
+    transform: translateX(-50%) scale(0.94);
+  }
+
+  .sidebar .brand[aria-current="page"],
+  .sidebar .brand.is-active {
+    box-shadow: 0 0 0 2.5px var(--accent), 0 8px 20px -4px rgba(47, 111, 181, 0.55);
+  }
+
+  .sidebar .brand > span:not(.brand-mark),
+  .sidebar .brand-text,
+  .sidebar .brand-sub {
+    display: none !important;
+  }
+
+  .sidebar .brand .brand-mark {
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    background: transparent;
+    box-shadow: none;
+    display: grid;
+    place-items: center;
+  }
+
+  .sidebar .brand svg,
+  .sidebar .brand img {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Ruang napas bawah konten agar tidak tertutup dock melayang */
+  main,
+  .main {
+    padding-bottom: 114px;
+  }
+}
