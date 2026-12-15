@@ -1,6 +1,9 @@
 /* app.js — Entry point TrackSite */
 import { initCoreAuth, setTab } from './core.js';
 import { initFinance, startFinance } from './finance.js';
+import { initFinanceCal } from './finance_cal.js';
+import { initFinanceAnalytics } from './finance_analytics.js';
+import { initFinanceExtra, startFinanceExtra } from './finance_extra.js';
 import { initTasks, startTasks } from './tasks.js';
 import { initGoals, startGoals } from './goals.js';
 import { initRuns, startRuns } from './runs.js';
@@ -10,6 +13,9 @@ import { initHome } from './home.js';
 
 // 1. Siapkan UI lokal — tanpa menyentuh Firestore.
 initFinance();
+initFinanceCal();
+initFinanceAnalytics();
+initFinanceExtra();
 initTasks();
 initGoals();
 initRuns();
@@ -22,6 +28,7 @@ setTab('home');
 initCoreAuth(() => {
   startTasks();
   startFinance();
+  startFinanceExtra();
   startGoals();
   startRuns();
   startUniPath();

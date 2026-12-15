@@ -80,12 +80,13 @@
     <section class="module" id="tab-home" aria-labelledby="h-home">
       <div class="cc-wrap" id="home-cc"></div>
     </section>
+
     <!-- Finance -->
     <section class="module" id="tab-finance" aria-labelledby="h-finance" hidden>
       <header class="module-head head-split">
         <div>
           <h1 id="h-finance">Finance</h1>
-          <p>Cash flow, anggaran bulanan, dan rincian akun Anda.</p>
+          <p>Kelola arus kas, rekening, anggaran, langganan, dan target finansial Anda.</p>
         </div>
         <div class="head-tools">
           <select id="f-month" class="f-month-sel" aria-label="Filter bulan"></select>
@@ -93,82 +94,237 @@
         </div>
       </header>
 
-      <div class="summary">
-        <div class="panel stat total"><span class="label">Total balance (all time)</span><span class="value num" id="f-total">Rp 0</span></div>
-        <div class="panel stat"><span class="label" id="f-income-label">Income this month</span><span class="value num pos" id="f-income">Rp 0</span></div>
-        <div class="panel stat"><span class="label" id="f-expense-label">Expenses this month</span><span class="value num neg" id="f-expense">Rp 0</span></div>
+      <!-- Sub-navigasi Finance (Full-Width 4 Sub-Tab) -->
+      <div class="up-tabs f-tabs" role="tablist" aria-label="Bagian Finance">
+        <button type="button" role="tab" data-ftab="flow" aria-selected="true">💳 Cash Flow</button>
+        <button type="button" role="tab" data-ftab="cal" aria-selected="false">📅 Calendar</button>
+        <button type="button" role="tab" data-ftab="ana" aria-selected="false">📊 Analytics &amp; Budget</button>
+        <button type="button" role="tab" data-ftab="extra" aria-selected="false">🎯 Subs, Wishlist &amp; Utang</button>
       </div>
 
-      <div class="panel accounts" id="f-accounts" aria-label="Balance per account"></div>
-
-      <!-- Analisis Pengeluaran & Limit Budget Bulanan -->
-      <div class="f-analytics">
-        <div class="panel">
-          <div class="list-head">
-            <h2>Pengeluaran per Kategori</h2>
-            <span class="muted num" id="f-chart-total"></span>
+      <!-- SUB-TAB 1: CASH FLOW -->
+      <div id="f-p-flow" role="tabpanel">
+        <!-- Bento Grid Summary -->
+        <div class="f-bento">
+          <div class="panel stat total f-card-total">
+            <span class="label">Total balance (all time)</span>
+            <span class="value num" id="f-total">Rp 0</span>
           </div>
-          <div id="f-chart"></div>
+          <div class="panel stat f-safe-card f-card-safe">
+            <span class="label">Safe-to-Spend</span>
+            <span class="value num" id="f-safe">Rp 0</span>
+            <span class="muted" id="f-safe-note">Dana aman dipakai</span>
+          </div>
+          <div class="panel stat f-card-expense">
+            <span class="label" id="f-expense-label">Expenses</span>
+            <span class="value num neg" id="f-expense">Rp 0</span>
+          </div>
+          <div class="panel stat f-card-income">
+            <span class="label" id="f-income-label">Income</span>
+            <span class="value num pos" id="f-income">Rp 0</span>
+            <span class="muted">Arus masuk periode ini</span>
+          </div>
         </div>
 
-        <div class="panel">
+        <!-- Grid Rekening Dinamis (Logo -> Nama -> Total -> Balencing) -->
+        <div class="f-accounts-grid" id="f-accounts" aria-label="Balance per account"></div>
+
+        <!-- Panel Inline Adjust Balance / Reconcile -->
+        <div class="panel f-reconcile" id="f-reconcile-box" hidden>
           <div class="list-head">
-            <h2>Budget Bulanan</h2>
-            <span class="muted" id="f-budget-month"></span>
+            <h2 id="f-rec-title">Sesuaikan Saldo Rekening</h2>
+            <button type="button" class="icon-btn" data-action="close-reconcile" aria-label="Tutup">✕</button>
           </div>
-          <div id="f-budget-list"></div>
+          <p class="muted" id="f-rec-info" style="margin-bottom:12px"></p>
+          <form class="form-grid f-rec-form" id="f-rec-form">
+            <div class="field">
+              <label for="f-rec-actual">Saldo asli saat ini (IDR)</label>
+              <input id="f-rec-actual" type="number" step="any" inputmode="numeric" placeholder="Masukkan saldo riil di dompet / m-banking" required>
+            </div>
+            <button type="button" class="btn" data-submit>Sesuaikan Saldo</button>
+          </form>
+        </div>
+
+        <!-- Quick Templates (1-Klik Catat) -->
+        <div class="panel f-tpl-panel">
+          <div class="list-head">
+            <h2>Quick Templates (1-Klik Catat)</h2>
+            <span class="muted">Klik preset untuk langsung mencatat hari ini</span>
+          </div>
+          <div class="f-tpl-list" id="f-tpl-list"></div>
           <details class="f-budget-cfg">
-            <summary>+ Atur / ubah limit budget</summary>
-            <form class="form-stack" id="f-budget-form" style="margin-top:12px">
+            <summary>+ Buat template cepat baru</summary>
+            <form class="form-grid f-tpl-form" id="f-tpl-form" style="margin-top:12px">
               <div class="field">
-                <label for="f-b-cat">Kategori</label>
-                <select id="f-b-cat"></select>
+                <label for="f-tpl-name">Nama tombol</label>
+                <input id="f-tpl-name" type="text" maxlength="32" placeholder="misal: Sarapan" required>
               </div>
               <div class="field">
-                <label for="f-b-limit">Limit / bulan (IDR)</label>
-                <input id="f-b-limit" type="number" min="1000" step="any" inputmode="numeric" placeholder="misal: 300000" required>
+                <label for="f-tpl-type">Tipe</label>
+                <select id="f-tpl-type">
+                  <option value="expense">Expense</option>
+                  <option value="income">Income</option>
+                </select>
               </div>
-              <button type="button" class="btn full" data-submit>Simpan Limit Budget</button>
+              <div class="field">
+                <label for="f-tpl-amount">Nominal (IDR)</label>
+                <input id="f-tpl-amount" type="number" min="1" step="any" inputmode="numeric" placeholder="10000" required>
+              </div>
+              <div class="field">
+                <label for="f-tpl-cat">Kategori</label>
+                <select id="f-tpl-cat"></select>
+              </div>
+              <div class="field">
+                <label for="f-tpl-acct">Rekening</label>
+                <select id="f-tpl-acct"></select>
+              </div>
+              <button type="button" class="btn" data-submit>Simpan Template</button>
             </form>
           </details>
         </div>
+
+        <div class="split">
+          <!-- Form Transaksi (Baru & Mode Edit) -->
+          <div class="f-left-col">
+            <form class="panel form-panel" id="f-form">
+              <div class="list-head">
+                <h2 id="f-form-title">New transaction</h2>
+                <button type="button" class="btn btn-quiet f-cancel-edit" id="f-cancel-edit" data-action="cancel-edit" hidden>Batal Edit</button>
+              </div>
+              <div class="form-stack">
+                <div class="field full">
+                  <span class="lab" id="f-type-label">Type</span>
+                  <div class="seg" role="radiogroup" aria-labelledby="f-type-label">
+                    <label><input type="radio" name="ftype" value="income"><span>Income</span></label>
+                    <label><input type="radio" name="ftype" value="expense" checked><span>Expense</span></label>
+                    <label><input type="radio" name="ftype" value="transfer"><span>Transfer</span></label>
+                  </div>
+                </div>
+                <div class="field full">
+                  <label for="f-amount">Amount (IDR)</label>
+                  <input id="f-amount" type="number" min="1" step="any" inputmode="numeric" placeholder="0" required>
+                  <span class="hint num" id="f-amount-hint"></span>
+                </div>
+                <div class="field"><label for="f-category">Category</label><select id="f-category"></select></div>
+                <div class="field"><label for="f-account" id="f-account-label">Account</label><select id="f-account"></select></div>
+                <div class="field full" id="f-to-wrap" hidden><label for="f-to">To account</label><select id="f-to"></select></div>
+                <div class="field full" id="f-fee-wrap" hidden>
+                  <label for="f-fee">Biaya admin transfer (opsional, IDR)</label>
+                  <input id="f-fee" type="number" min="0" step="any" inputmode="numeric" placeholder="0 (otomatis dicatat sebagai Admin Fee)">
+                </div>
+                <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" required></div>
+                <div class="field"><label for="f-note">Note (optional)</label><input id="f-note" type="text" maxlength="80" placeholder="e.g. Lunch" autocomplete="off"></div>
+                <div class="field full">
+                  <label for="f-tags">Tags (opsional, pisahkan koma/spasi)</label>
+                  <input id="f-tags" type="text" maxlength="80" placeholder="misal: #utbk, #bukber" autocomplete="off">
+                </div>
+                <button type="button" class="btn full" id="f-submit-btn" data-submit>Add transaction</button>
+              </div>
+            </form>
+
+            <!-- Kelola Custom Accounts & Categories -->
+            <details class="panel f-mgr-panel">
+              <summary class="f-mgr-summary">⚙️ Kelola Rekening &amp; Kategori Kustom</summary>
+              <div class="f-mgr">
+                <div class="f-mgr-sec">
+                  <div class="f-mgr-head">
+                    <h3>Urutan &amp; Rekening Aktif</h3>
+                    <span class="muted">Geser ↑↓ untuk atur urutan kartu</span>
+                  </div>
+                  <ul class="f-mgr-list" id="f-mgr-accts"></ul>
+                  <form class="f-mgr-add" id="f-add-acct-form">
+                    <input id="f-new-acct" type="text" maxlength="28" placeholder="Nama rekening baru (misal: Dana)" required>
+                    <button type="button" class="btn btn-quiet" data-submit>+ Tambah</button>
+                  </form>
+                </div>
+
+                <div class="f-mgr-sec">
+                  <div class="f-mgr-head">
+                    <h3>Kategori Transaksi</h3>
+                    <select id="f-new-cat-type" class="f-mgr-type-sel" aria-label="Pilih tipe kategori">
+                      <option value="expense">Expense</option>
+                      <option value="income">Income</option>
+                      <option value="transfer">Transfer</option>
+                    </select>
+                  </div>
+                  <div class="f-cat-chips" id="f-mgr-cats"></div>
+                  <form class="f-mgr-add" id="f-add-cat-form">
+                    <input id="f-new-cat-name" type="text" maxlength="28" placeholder="Nama kategori baru..." required>
+                    <button type="button" class="btn btn-quiet" data-submit>+ Tambah</button>
+                  </form>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- Daftar Transaksi + Filter Tipe, Akun, Tag & Search -->
+          <div class="panel">
+            <div class="list-head">
+              <h2>Transactions</h2>
+              <span class="muted" id="f-count"></span>
+            </div>
+            <div class="f-filter-bar">
+              <div class="f-type-pills" id="f-type-pills" role="group" aria-label="Filter tipe transaksi">
+                <button type="button" class="tool-toggle" data-action="filter-type" data-type="ALL" aria-pressed="true">Semua</button>
+                <button type="button" class="tool-toggle" data-action="filter-type" data-type="income" aria-pressed="false">Income</button>
+                <button type="button" class="tool-toggle" data-action="filter-type" data-type="expense" aria-pressed="false">Expense</button>
+                <button type="button" class="tool-toggle" data-action="filter-type" data-type="transfer" aria-pressed="false">Transfer</button>
+              </div>
+              <input type="search" id="f-search" placeholder="Cari kategori, catatan, akun, atau #tag..." autocomplete="off">
+            </div>
+            <div class="f-active-filters" id="f-active-filters" hidden></div>
+            <ul id="f-list"></ul>
+          </div>
+        </div>
       </div>
 
-      <div class="split">
-        <form class="panel form-panel" id="f-form">
-          <h2>New transaction</h2>
-          <div class="form-stack">
-            <div class="field full">
-              <span class="lab" id="f-type-label">Type</span>
-              <div class="seg" role="radiogroup" aria-labelledby="f-type-label">
-                <label><input type="radio" name="ftype" value="income"><span>Income</span></label>
-                <label><input type="radio" name="ftype" value="expense" checked><span>Expense</span></label>
-                <label><input type="radio" name="ftype" value="transfer"><span>Transfer</span></label>
-              </div>
-            </div>
-            <div class="field full">
-              <label for="f-amount">Amount (IDR)</label>
-              <input id="f-amount" type="number" min="1" step="any" inputmode="numeric" placeholder="0" required>
-              <span class="hint num" id="f-amount-hint"></span>
-            </div>
-            <div class="field"><label for="f-category">Category</label><select id="f-category"></select></div>
-            <div class="field"><label for="f-account" id="f-account-label">Account</label><select id="f-account"></select></div>
-            <div class="field full" id="f-to-wrap" hidden><label for="f-to">To account</label><select id="f-to"></select></div>
-            <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" required></div>
-            <div class="field"><label for="f-note">Note (optional)</label><input id="f-note" type="text" maxlength="80" placeholder="e.g. Lunch" autocomplete="off"></div>
-            <button type="button" class="btn full" data-submit>Add transaction</button>
-          </div>
-        </form>
+      <!-- SUB-TAB 2: CALENDAR VIEW (Diisi penuh di Tahap 2) -->
+      <div id="f-p-cal" role="tabpanel" hidden>
+        <div id="f-cal-root" class="panel">
+          <p class="empty">Calendar Cashflow View siap dipasang pada Tahap 2.</p>
+        </div>
+      </div>
 
-        <div class="panel">
-          <div class="list-head">
-            <h2>Transactions</h2>
-            <span class="muted" id="f-count"></span>
+      <!-- SUB-TAB 3: ANALYTICS & BUDGET (Grafik lanjutan dilengkapi di Tahap 3) -->
+      <div id="f-p-ana" role="tabpanel" hidden>
+        <div id="f-ana-extra"></div>
+        <div class="f-analytics">
+          <div class="panel">
+            <div class="list-head">
+              <h2>Pengeluaran per Kategori</h2>
+              <span class="muted num" id="f-chart-total"></span>
+            </div>
+            <div id="f-chart"></div>
           </div>
-          <div class="f-search-wrap">
-            <input type="search" id="f-search" placeholder="Cari kategori, catatan, atau akun..." autocomplete="off">
+
+          <div class="panel">
+            <div class="list-head">
+              <h2>Budget Bulanan</h2>
+              <span class="muted" id="f-budget-month"></span>
+            </div>
+            <div id="f-budget-list"></div>
+            <details class="f-budget-cfg">
+              <summary>+ Atur / ubah limit budget</summary>
+              <form class="form-stack" id="f-budget-form" style="margin-top:12px">
+                <div class="field">
+                  <label for="f-b-cat">Kategori</label>
+                  <select id="f-b-cat"></select>
+                </div>
+                <div class="field">
+                  <label for="f-b-limit">Limit / bulan (IDR)</label>
+                  <input id="f-b-limit" type="number" min="1000" step="any" inputmode="numeric" placeholder="misal: 300000" required>
+                </div>
+                <button type="button" class="btn full" data-submit>Simpan Limit Budget</button>
+              </form>
+            </details>
           </div>
-          <ul id="f-list"></ul>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 4: SUBSCRIPTIONS, WISHLIST & UTANG-PIUTANG (Diisi penuh di Tahap 4) -->
+      <div id="f-p-extra" role="tabpanel" hidden>
+        <div id="f-extra-root" class="panel">
+          <p class="empty">Subscription Tracker, Wishlist &amp; Utang-Piutang siap dipasang pada Tahap 4.</p>
         </div>
       </div>
     </section>

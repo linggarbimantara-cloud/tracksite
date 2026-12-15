@@ -614,3 +614,310 @@ button.sg-head{width:auto;cursor:pointer}
   .f-goal-pro,.g-num-fields{grid-template-columns:1fr}
   .f-goal-pro .g-span2{grid-column:auto}
 }
+
+/* ---------- Finance 2.0 — Tahap 2: Calendar Cashflow View ---------- */
+.fcal-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.fcal-nav{display:flex;align-items:center;gap:8px}
+.fcal-nav h2{margin:0;min-width:148px;text-align:center;font-size:17px;font-weight:700}
+.fcal-nav .icon-btn{font-size:20px;font-weight:700;border:1px solid var(--line)}
+.fcal-pills{display:flex;flex-wrap:wrap;gap:6px}
+
+.fcal-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr);gap:20px;align-items:start}
+.fcal-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px;text-align:center;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.fcal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.fcal-cell{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:74px;padding:7px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;cursor:pointer;transition:border-color .15s,background-color .15s}
+.fcal-cell.is-pad{border:0;background:transparent;cursor:default;pointer-events:none}
+.fcal-cell:hover{border-color:var(--accent);background:var(--sky-100)}
+.fcal-cell.is-today{border-color:var(--accent);background:var(--accent-soft)}
+.fcal-cell.is-sel{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.fcal-day{font-size:12.5px;font-weight:700;color:var(--ink)}
+.fcal-cell.is-today .fcal-day{color:var(--accent-strong)}
+.fcal-vals{display:flex;flex-direction:column;gap:1px;width:100%;margin-top:4px}
+.fcal-num{font-size:11px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+.fcal-detail{padding:16px;border:1px solid var(--line);border-radius:var(--r-item);background:var(--page)}
+.fcal-detail h3{font-size:15px;font-weight:700}
+.fcal-day-sum{display:flex;flex-wrap:wrap;gap:14px;padding:8px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
+.fcal-tx-list .tx{grid-template-columns:auto minmax(0,1fr) auto;padding:10px 0}
+
+@media (max-width:1020px){
+  .fcal-layout{grid-template-columns:1fr}
+}
+@media (max-width:560px){
+  .fcal-grid,.fcal-dow{gap:4px}
+  .fcal-cell{min-height:58px;padding:5px 4px;border-radius:9px}
+  .fcal-num{font-size:10px}
+}
+
+/* ---------- Finance 2.0 — Tahap 3: Multi-Period Analytics, Donut & Bar SVG ---------- */
+.fa-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 18px;margin-bottom:18px}
+.fa-health .stat .value{font-size:22px}
+
+.fa-donut-wrap{display:grid;grid-template-columns:172px minmax(0,1fr);gap:18px;align-items:center}
+.fa-donut-svg{width:172px;height:172px;display:block;margin:0 auto}
+.fa-donut-main{fill:var(--ink);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.fa-donut-sub{fill:var(--muted);font-size:12px;font-weight:500}
+.fa-legend{display:flex;flex-direction:column;gap:8px}
+.fa-legend li{display:flex;align-items:center;gap:8px;font-size:13px}
+.fa-dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.fa-leg-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.fa-leg-val{font-weight:600;white-space:nowrap}
+
+.fa-bar-svg{width:100%;height:auto;display:block}
+.fa-grid{stroke:var(--line);stroke-width:1}
+.fa-axis{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.fa-bar-inc{fill:var(--pos);transition:opacity .15s}
+.fa-bar-exp{fill:var(--neg);transition:opacity .15s}
+.fa-bar-inc:hover,.fa-bar-exp:hover{opacity:.82}
+.fa-bar-legend{display:flex;justify-content:flex-end;gap:14px;margin-top:8px;font-size:12.5px;color:var(--muted);font-weight:500}
+.fa-bar-legend span{display:inline-flex;align-items:center;gap:6px}
+
+.fa-tag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.fa-tag-card{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-item);background:var(--page)}
+.fa-tag-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:13.5px;color:var(--accent-strong)}
+.fa-tag-vals{display:flex;flex-wrap:wrap;gap:8px;font-size:13.5px;font-weight:700}
+
+@media (max-width:640px){
+  .fa-donut-wrap{grid-template-columns:1fr}
+}
+
+/* ---------- Finance 2.0 — Tahap 4: Subscriptions, Wishlist & Utang ---------- */
+.fe-wrap{display:flex;flex-direction:column;gap:20px}
+.fe-top-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.fe-sum{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fe-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+
+.fe-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:var(--r-item);background:var(--page)}
+.fe-row.is-settled{opacity:.6}
+.fe-row-main{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.fe-row-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:14px}
+.fe-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;color:var(--muted)}
+.fe-row-right{display:flex;align-items:center;gap:8px;flex:none}
+.fe-warn-pill{background:var(--warn-soft);color:var(--warn)}
+
+.fe-wish-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.fe-wish{display:flex;flex-direction:column;gap:9px;padding:16px;border:1px solid var(--line);border-radius:var(--r-panel);background:var(--page)}
+.fe-wish.is-bought{opacity:.72}
+.fe-wish-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fe-wish h3{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.fe-wish-nums{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:14px}
+.fe-wish-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid var(--line);font-size:12.5px}
+
+.fe-prio{padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700}
+.fe-prio.high{background:var(--neg-soft);color:var(--neg)}
+.fe-prio.med{background:var(--warn-soft);color:var(--warn)}
+.fe-prio.low{background:var(--accent-soft);color:var(--accent-strong)}
+.fe-wish.is-bought .fe-prio{background:var(--pos-soft);color:var(--pos)}
+
+.fe-wish-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fe-wish-btn{grid-column:1/-1}
+
+@media (max-width:1080px){
+  .fe-top-grid{grid-template-columns:1fr}
+  .fe-wish-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .fe-wish-form{grid-template-columns:1fr}
+}
+
+/* ---------- Finance 2.0 — DKV Layout Polish (Revisi 1, 2 & 3) ---------- */
+/* 1. Sub-navigasi Full Width */
+.f-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;margin-bottom:26px}
+.f-tabs button{width:100%;justify-content:center}
+
+/* 2. Natural Flow & Breathing Room antar blok Cash Flow */
+#f-p-flow{display:flex;flex-direction:column;gap:28px}
+#f-p-flow .f-reconcile,
+#f-p-flow .f-tpl-panel{margin-bottom:0}
+#f-p-flow .split{gap:24px}
+
+/* 3. Bento Grid Summary (sesuai wireframe) */
+.f-bento{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.92fr);
+  grid-template-areas:
+    "total total income"
+    "safe expense income";
+  gap:18px;
+}
+.f-card-total{grid-area:total;padding:26px 28px}
+.f-card-total .value{font-size:36px}
+.f-card-safe{grid-area:safe}
+.f-card-expense{grid-area:expense}
+.f-card-income{
+  grid-area:income;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+  background:linear-gradient(180deg,var(--pos-soft) 0%,var(--surface) 72%);
+}
+.f-card-income .value{font-size:30px;margin:4px 0}
+
+/* 4. Grid Rekening Dinamis (Logo -> Nama -> Total -> Balencing) */
+.f-accounts-grid{
+  display:grid;
+  grid-template-columns:repeat(var(--acct-cols,5),minmax(0,1fr));
+  gap:16px;
+}
+.f-acct-card{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:8px;
+  padding:20px 14px 16px;
+  cursor:pointer;
+  transition:border-color .15s,transform .15s,box-shadow .15s;
+}
+.f-acct-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.f-acct-card.is-selected{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 2px rgba(47,111,181,.18)}
+
+.f-acct-logo{
+  display:grid;
+  place-items:center;
+  width:46px;
+  height:46px;
+  border-radius:14px;
+  font-size:15px;
+  font-weight:800;
+  letter-spacing:-.02em;
+  color:#fff;
+  margin-bottom:2px;
+}
+.f-acct-logo svg{width:24px;height:24px}
+.logo-cash{background:linear-gradient(135deg,#0F7B5D,#10B981)}
+.logo-bri{background:linear-gradient(135deg,#004B93,#1D6FD8)}
+.logo-jatim{background:linear-gradient(135deg,#B91C1C,#E11D48)}
+.logo-sea{background:linear-gradient(135deg,#EA580C,#F97316)}
+.logo-gopay{background:linear-gradient(135deg,#0284C7,#06B6D4)}
+.logo-custom{background:linear-gradient(135deg,#475569,#64748B)}
+
+.f-acct-name{font-size:13.5px;font-weight:600;color:var(--muted)}
+.f-acct-bal{font-size:17px;font-weight:700;color:var(--ink);line-height:1.2}
+.f-acct-bal.neg{color:var(--neg)}
+
+.f-bal-btn{
+  margin-top:4px;
+  padding:4px 12px;
+  border:1px solid var(--line-strong);
+  border-radius:999px;
+  background:var(--page);
+  color:var(--muted);
+  font-size:11.5px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background-color .15s,border-color .15s,color .15s;
+}
+.f-bal-btn:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-strong)}
+
+/* 5. Fix Sticky Overlap Bug pada Kolom Kiri */
+.f-left-col{display:flex;flex-direction:column;gap:22px}
+.f-left-col .form-panel{position:static}
+
+/* Responsive */
+@media (max-width:1080px){
+  .f-bento{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-areas:
+      "total total"
+      "safe expense"
+      "income income";
+  }
+  .f-card-income{align-items:flex-start;text-align:left}
+  .f-accounts-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:720px){
+  .f-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .f-accounts-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .f-bento{
+    grid-template-columns:1fr;
+    grid-template-areas:
+      "total"
+      "safe"
+      "expense"
+      "income";
+  }
+  .f-card-total .value{font-size:28px}
+}
+
+/* ---------- Finance 2.0 — Upgraded Account & Category Manager ---------- */
+.f-mgr-summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--accent-strong);user-select:none}
+.f-mgr{display:flex;flex-direction:column;gap:22px;margin-top:16px}
+.f-mgr-sec{display:flex;flex-direction:column;gap:10px}
+.f-mgr-sec+.f-mgr-sec{padding-top:16px;border-top:1px solid var(--line)}
+.f-mgr-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.f-mgr-head h3{margin:0;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.f-mgr-head .muted{font-size:11.5px}
+
+.f-mgr-list{display:flex;flex-direction:column;gap:6px}
+.f-mgr-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--page);transition:border-color .15s}
+.f-mgr-row:hover{border-color:var(--line-strong)}
+.f-mgr-info{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.f-mgr-info .f-acct-logo{width:28px;height:28px;border-radius:8px;font-size:10.5px;margin:0;flex:none}
+.f-mgr-info .f-acct-logo svg{width:15px;height:15px}
+.f-mgr-name{font-size:13.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.f-mgr-acts{display:inline-flex;align-items:center;gap:4px;flex:none}
+.f-mgr-btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s}
+.f-mgr-btn:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent);color:var(--accent-strong)}
+.f-mgr-btn:disabled{opacity:.35;cursor:not-allowed}
+.f-mgr-btn.danger:hover{background:var(--neg-soft);border-color:var(--neg);color:var(--neg)}
+.f-mgr-btn.danger.is-confirm{background:var(--neg);border-color:var(--neg);color:#fff;padding:0 10px}
+
+.f-mgr-add{display:flex;align-items:center;gap:8px;margin-top:2px}
+.f-mgr-add input{flex:1;min-width:0;min-height:38px;height:38px;font-size:13.5px}
+.f-mgr-add .btn{min-height:38px;height:38px;padding:0 14px;font-size:13px;white-space:nowrap;flex:none}
+
+.f-mgr-type-sel{width:auto;min-width:116px;min-height:32px;height:32px;padding:2px 28px 2px 10px;font-size:12.5px;font-weight:600}
+.f-cat-chips{display:flex;flex-wrap:wrap;gap:6px}
+.f-cat-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--page);font-size:12.5px;font-weight:500;color:var(--ink)}
+.f-cat-chip button{display:inline-flex;align-items:center;justify-content:center;padding:0 3px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer}
+.f-cat-chip button:hover{color:var(--neg)}
+.f-cat-chip.is-confirm{border-color:var(--neg);background:var(--neg-soft)}
+.f-cat-chip.is-confirm button{padding:1px 7px;background:var(--neg);color:#fff}
+
+/* ---------- Finance 2.0 — Custom Account Logo Image ---------- */
+.f-acct-logo.has-img{background:#fff;border:1px solid var(--line);padding:5px;overflow:hidden}
+.f-acct-logo.has-img img{width:100%;height:100%;object-fit:contain;display:block}
+.f-mgr-info .f-acct-logo.has-img{padding:3px}
+
+/* ---------- Finance 2.0 — Bento Semantic Palette & Focal Hierarchy ---------- */
+/* 1. Total Balance: Titik fokus utama */
+.f-card-total{
+  padding:26px 28px;
+  background:linear-gradient(135deg,var(--accent-soft) 0%,var(--sky-100) 58%,var(--surface) 100%);
+  border-color:var(--line-strong);
+  border-left:4px solid var(--accent);
+  box-shadow:0 6px 20px -10px rgba(47,111,181,.26),var(--shadow);
+}
+.f-card-total .label{color:var(--accent-strong);font-weight:600}
+.f-card-total .value{font-size:38px}
+
+/* 2. Safe-to-Spend: Warm Amber */
+.f-card-safe,
+.f-safe-card{
+  background:linear-gradient(180deg,var(--warn-soft) 0%,var(--surface) 78%);
+  border-color:var(--line);
+  border-color:color-mix(in srgb,var(--warn) 24%,var(--line));
+}
+.f-card-safe .value{color:var(--warn)}
+.f-card-safe .value.neg{color:var(--neg)}
+
+/* 3. Expenses: Soft Crimson */
+.f-card-expense{
+  background:linear-gradient(180deg,var(--neg-soft) 0%,var(--surface) 78%);
+  border-color:var(--line);
+  border-color:color-mix(in srgb,var(--neg) 22%,var(--line));
+}
+
+/* 4. Income: Emerald Green */
+.f-card-income{
+  border-color:var(--line);
+  border-color:color-mix(in srgb,var(--pos) 22%,var(--line));
+}
+
+@media (max-width:560px){
+  .f-card-total .value{font-size:28px}
+}
