@@ -1,0 +1,22 @@
+{
+  "name": "TrackSite",
+  "short_name": "TrackSite",
+  "description": "Personal Command Center, Finance & Daily Tracker",
+  "start_url": "/tracksite/",
+  "scope": "/tracksite/",
+  "display": "standalone",
+  "background_color": "#F3F6FA",
+  "theme_color": "#2F6FB5",
+  "icons": [
+    {
+      "src": "logotracksite.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "logotracksite.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
