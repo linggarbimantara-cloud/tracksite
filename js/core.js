@@ -316,3 +316,23 @@ export function initCoreAuth(onLogin) {
     initMobileHomeDock();
   }
 })();
+
+/* ---------- Hide Mobile Splash Loader ---------- */
+(() => {
+  const loader = document.querySelector('#app-loader');
+  if (!loader) return;
+
+  const hideLoader = () => {
+    setTimeout(() => {
+      loader.classList.add('is-done');
+      setTimeout(() => loader.remove(), 400);
+    }, 750);
+  };
+
+  if (document.readyState === 'complete') {
+    hideLoader();
+  } else {
+    window.addEventListener('load', hideLoader, { once: true });
+    setTimeout(hideLoader, 2500);
+  }
+})();
