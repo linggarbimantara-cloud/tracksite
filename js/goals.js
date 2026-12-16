@@ -2,7 +2,7 @@
    goals.js — Modul Goal (koleksi "goals")
    Mendukung Milestone Checklist, Target Angka, Kategori, & Pace Status
    ========================================================================== */
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from "./core.js";
 import { db, $, esc, icon, DATE_RE, toDate, fmtDate, daysFrom, goalSort, fill, bindForm, toast, publishData } from './core.js';
 
 let goalItems = [];

@@ -1261,3 +1261,47 @@ main > section:not([hidden]),
   background: color-mix(in srgb, var(--page) 55%, transparent);
   text-align: center;
 }
+
+/* ---------- Global 2-Step Confirm ("Sure?") & Integrated Toast Undo ---------- */
+button.is-armed, [role="button"].is-armed {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  border-color: #b91c1c !important;
+  width: auto !important;
+  min-width: max-content;
+  padding: 4px 10px !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px -2px rgba(220, 38, 38, 0.45) !important;
+  animation: tsArmPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tsArmPop {
+  0% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.toast.has-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.toast-undo {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent, #2F6FB5);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toast-undo:hover {
+  filter: brightness(1.08);
+}

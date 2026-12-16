@@ -2,7 +2,7 @@
    runs.js — Modul Daily Run (koleksi "runs" + dokumen "settings/runs")
    Filter bulanan otomatis (lembaran baru tiap bulan) + Rekap Bulan Lalu
    ========================================================================== */
-import { collection, addDoc, onSnapshot, deleteDoc, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { collection, addDoc, onSnapshot, deleteDoc, doc, setDoc } from "./core.js";
 import { db, $, pad, esc, icon, todayStr, fmtDay, km, clock, parseClock, sortByDate, fill, bindForm, toast, publishData } from './core.js';
 
 let runItems = [];

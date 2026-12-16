@@ -2,7 +2,7 @@
    finance_extra.js — Finance 2.0 Tahap 4: Subscriptions, Wishlist & Utang
    Koleksi Firestore: "finance_subs", "finance_wishlist", "finance_debts"
    ========================================================================== */
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from "./core.js";
 import {
   db, $, pad, esc, icon, DATE_RE, todayStr, toDate, fmtDate, daysFrom,
   money, fill, bindForm, toast, publishData, getStore, subscribeStore

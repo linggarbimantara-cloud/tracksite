@@ -1,9 +1,25 @@
 /* ==========================================================================
-   core.js — Firebase (SDK 10.7.1), Auth, Navigasi, Tema, Store & Helper
+   core.js — Firebase (SDK 10.7.1), DB Bridge (Undo/Redo), Auth, Navigasi,
+             Tema, Store, Global 2-Step Confirm ("Sure?") & Helper
    ========================================================================== */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import {
+  getFirestore, collection, doc, onSnapshot, getDoc, getDocs,
+  query, where, orderBy, limit, writeBatch, deleteField,
+  serverTimestamp, arrayUnion, arrayRemove, increment,
+  addDoc as _addDoc,
+  setDoc as _setDoc,
+  updateDoc as _updateDoc,
+  deleteDoc as _deleteDoc
+} from "./core.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+// Re-export alat bantu baca & query Firestore agar semua modul lewat 1 pintu
+export {
+  collection, doc, onSnapshot, getDoc, getDocs,
+  query, where, orderBy, limit, writeBatch, deleteField,
+  serverTimestamp, arrayUnion, arrayRemove, increment
+};
 
 const firebaseConfig = {
   apiKey: "AIzaSyBm2qs6uhhG7s3tfnUqrVDK2bXbXj7FeEY",
@@ -116,13 +132,206 @@ export function bindForm(selector, handler) {
   $('[data-submit]', form).addEventListener('click', handler);
 }
 
+/* ---------- Toast Bawaan (#toast) + Dukungan Tombol Undo ---------- */
 let toastTimer;
-export function toast(message, kind) {
+let lastToastMsg = '';
+let lastToastTime = 0;
+
+export function toast(message, kindOrOpts) {
   const el = $('#toast');
-  el.textContent = message;
-  el.className = 'toast show' + (kind === 'error' ? ' error' : '');
+  if (!el) return;
+  const opts = typeof kindOrOpts === 'object' && kindOrOpts !== null
+    ? kindOrOpts
+    : { kind: kindOrOpts };
+  const isErr = opts.kind === 'error';
+  const withUndo = Boolean(opts.undo && !isErr);
+
+  if (!isErr && !withUndo) {
+    lastToastMsg = message;
+    lastToastTime = Date.now();
+  }
+
+  if (withUndo) {
+    el.innerHTML = '<span>' + esc(message) + '</span><button type="button" class="toast-undo" id="ts-toast-undo">Undo</button>';
+    const undoBtn = $('#ts-toast-undo', el);
+    if (undoBtn) undoBtn.addEventListener('click', () => undoAction(), { once: true });
+  } else {
+    el.textContent = message;
+  }
+
+  el.className = 'toast show' + (isErr ? ' error' : '') + (withUndo ? ' has-undo' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  toastTimer = setTimeout(() => el.classList.remove('show', 'has-undo'), withUndo ? 4200 : 2800);
+}
+
+/* ---------- DB Bridge & Real-Time Undo/Redo Engine (0 Reload) ---------- */
+const MAX_HISTORY = 20;
+const GROUP_WINDOW_MS = 300;
+let undoStack = [];
+let redoStack = [];
+let activeGroup = null;
+let groupTimer = null;
+let isReplaying = false;
+
+function flushGroup(showUndoToast = true) {
+  clearTimeout(groupTimer);
+  groupTimer = null;
+  if (!activeGroup || !activeGroup.length) return;
+  undoStack.push(activeGroup);
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack = [];
+  activeGroup = null;
+
+  if (showUndoToast) {
+    const msg = (Date.now() - lastToastTime < 1200 && lastToastMsg)
+      ? lastToastMsg
+      : 'Perubahan tersimpan';
+    toast(msg, { undo: true });
+  }
+}
+
+function recordOp(op) {
+  if (isReplaying) return;
+  if (!activeGroup) activeGroup = [];
+  activeGroup.push(op);
+  clearTimeout(groupTimer);
+  groupTimer = setTimeout(() => flushGroup(true), GROUP_WINDOW_MS);
+}
+
+export function clearHistory() {
+  clearTimeout(groupTimer);
+  groupTimer = null;
+  activeGroup = null;
+  undoStack = [];
+  redoStack = [];
+}
+
+export async function addDoc(colRef, data) {
+  const docRef = await _addDoc(colRef, data);
+  if (!isReplaying) {
+    try {
+      const afterSnap = await getDoc(docRef);
+      recordOp({
+        ref: docRef,
+        beforeExists: false,
+        beforeData: null,
+        afterExists: afterSnap.exists(),
+        afterData: afterSnap.exists() ? afterSnap.data() : null
+      });
+    } catch (err) { console.error('Undo snapshot error:', err); }
+  }
+  return docRef;
+}
+
+export async function setDoc(docRef, data, options) {
+  if (isReplaying) {
+    return options !== undefined ? _setDoc(docRef, data, options) : _setDoc(docRef, data);
+  }
+  let beforeSnap = null;
+  try { beforeSnap = await getDoc(docRef); } catch (err) {}
+  const res = options !== undefined ? await _setDoc(docRef, data, options) : await _setDoc(docRef, data);
+  if (beforeSnap) {
+    try {
+      const afterSnap = await getDoc(docRef);
+      recordOp({
+        ref: docRef,
+        beforeExists: beforeSnap.exists(),
+        beforeData: beforeSnap.exists() ? beforeSnap.data() : null,
+        afterExists: afterSnap.exists(),
+        afterData: afterSnap.exists() ? afterSnap.data() : null
+      });
+    } catch (err) { console.error('Undo snapshot error:', err); }
+  }
+  return res;
+}
+
+export async function updateDoc(docRef, ...args) {
+  if (isReplaying) return _updateDoc(docRef, ...args);
+  let beforeSnap = null;
+  try { beforeSnap = await getDoc(docRef); } catch (err) {}
+  const res = await _updateDoc(docRef, ...args);
+  if (beforeSnap) {
+    try {
+      const afterSnap = await getDoc(docRef);
+      recordOp({
+        ref: docRef,
+        beforeExists: beforeSnap.exists(),
+        beforeData: beforeSnap.exists() ? beforeSnap.data() : null,
+        afterExists: afterSnap.exists(),
+        afterData: afterSnap.exists() ? afterSnap.data() : null
+      });
+    } catch (err) { console.error('Undo snapshot error:', err); }
+  }
+  return res;
+}
+
+export async function deleteDoc(docRef) {
+  if (isReplaying) return _deleteDoc(docRef);
+  let beforeSnap = null;
+  try { beforeSnap = await getDoc(docRef); } catch (err) {}
+  const res = await _deleteDoc(docRef);
+  if (beforeSnap && beforeSnap.exists()) {
+    recordOp({
+      ref: docRef,
+      beforeExists: true,
+      beforeData: beforeSnap.data(),
+      afterExists: false,
+      afterData: null
+    });
+  }
+  return res;
+}
+
+export async function undoAction() {
+  if (isReplaying) return;
+  flushGroup(false);
+  if (!undoStack.length) {
+    toast('Tidak ada langkah untuk di-undo');
+    return;
+  }
+  const group = undoStack.pop();
+  isReplaying = true;
+  try {
+    for (let i = group.length - 1; i >= 0; i--) {
+      const op = group[i];
+      if (op.beforeExists) await _setDoc(op.ref, op.beforeData);
+      else await _deleteDoc(op.ref);
+    }
+    redoStack.push(group);
+    toast('Langkah dibatalkan (Undo)');
+  } catch (err) {
+    undoStack.push(group);
+    console.error('Undo error:', err);
+    toast('Gagal membatalkan langkah', 'error');
+  } finally {
+    isReplaying = false;
+  }
+}
+
+export async function redoAction() {
+  if (isReplaying) return;
+  flushGroup(false);
+  if (!redoStack.length) {
+    toast('Tidak ada langkah untuk di-redo');
+    return;
+  }
+  const group = redoStack.pop();
+  isReplaying = true;
+  try {
+    for (let i = 0; i < group.length; i++) {
+      const op = group[i];
+      if (op.afterExists) await _setDoc(op.ref, op.afterData);
+      else await _deleteDoc(op.ref);
+    }
+    undoStack.push(group);
+    toast('Langkah diulangi (Redo)');
+  } catch (err) {
+    redoStack.push(group);
+    console.error('Redo error:', err);
+    toast('Gagal mengulang langkah', 'error');
+  } finally {
+    isReplaying = false;
+  }
 }
 
 /* ---------- Tema (Light / Dark Mode) ---------- */
@@ -216,6 +425,7 @@ async function prosesLoginMaster() {
 
 export async function logoutMaster() {
   try {
+    clearHistory();
     await signOut(auth);
     const btn = $('#btn-ts-login');
     if (btn) {
@@ -259,21 +469,88 @@ export function initCoreAuth(onLogin) {
       $('#login-overlay').style.display = 'none';
       if (!listenersStarted) { listenersStarted = true; onLogin(); }
     } else {
+      clearHistory();
       $('#login-overlay').style.display = 'flex';
     }
   });
 }
+
+/* ---------- Global 2-Step Confirm ("Sure?") & Keyboard Ctrl+Z / Ctrl+Y ---------- */
+(() => {
+  let armedBtn = null;
+  let armTimer = null;
+
+  const disarm = () => {
+    if (!armedBtn) return;
+    clearTimeout(armTimer);
+    if (armedBtn.dataset.origHtml !== undefined) {
+      armedBtn.innerHTML = armedBtn.dataset.origHtml;
+    }
+    armedBtn.classList.remove('is-armed');
+    delete armedBtn.dataset.armed;
+    delete armedBtn.dataset.origHtml;
+    armedBtn = null;
+  };
+
+  const isConfirmTrigger = (btn) => {
+    if (!btn || btn.id === 'btn-logout' || btn.id === 'ts-toast-undo') return false;
+    if (btn.closest('#login-overlay, #app-sidebar, #cmd-modal, #toast, .modal-head, .modal-header')) return false;
+    if (btn.matches('[data-close], .close, .modal-close, [aria-pressed], [data-tab], [data-pane], [data-ftab], .side-tool')) return false;
+    if (btn.matches('[data-del], [data-delete], [data-remove], [data-reset], [data-clear], [data-action="delete"], [data-action="del"], [data-action="remove"], [data-action="reset"], [data-action="clear"], .del, .delete, .btn-del, .btn-delete, .remove, .danger, .btn-danger')) return true;
+    const label = `${btn.getAttribute('aria-label') || ''} ${btn.getAttribute('title') || ''} ${btn.textContent || ''}`.trim();
+    return /^(hapus|delete|remove|reset|clear|kosongkan|×|✕)$/i.test(label)
+      || /\b(hapus|delete|remove|reset|kosongkan|balencing|timpa saldo)\b/i.test(label);
+  };
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button, [role="button"]');
+    if (!btn || !isConfirmTrigger(btn)) {
+      if (armedBtn && btn !== armedBtn) disarm();
+      return;
+    }
+    if (btn.dataset.armed === '1') {
+      disarm();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+
+    disarm();
+    armedBtn = btn;
+    btn.dataset.armed = '1';
+    btn.dataset.origHtml = btn.innerHTML;
+    btn.textContent = 'Sure?';
+    btn.classList.add('is-armed');
+    armTimer = setTimeout(disarm, 3000);
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    const overlay = $('#login-overlay');
+    if (overlay && overlay.style.display !== 'none') return;
+    const el = document.activeElement;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redoAction(); else undoAction();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redoAction();
+    }
+  });
+})();
+
 /* ---------- Mobile Home Dock Pop-Up Trigger ---------- */
 (() => {
   const initMobileHomeDock = () => {
-    const sidebar = document.querySelector('.sidebar');
+    const sidebar = document.querySelector('#app-sidebar');
     const homeDock = document.querySelector('.f-home-dock');
-    const mainEl = document.querySelector('main, .main');
+    const mainEl = document.querySelector('#app-main');
     if (!sidebar || !homeDock) return;
 
     const isMobile = () => window.innerWidth <= 900;
 
-    // 1. Munculkan penuh saat scroll mentok ke bawah
     const checkScrollBottom = () => {
       if (!isMobile()) return;
       const winBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
@@ -281,17 +558,13 @@ export function initCoreAuth(onLogin) {
         ? mainEl.scrollTop + mainEl.clientHeight >= mainEl.scrollHeight - 24
         : false;
 
-      if (winBottom || mainBottom) {
-        sidebar.classList.add('logo-popped');
-      } else {
-        sidebar.classList.remove('logo-popped');
-      }
+      if (winBottom || mainBottom) sidebar.classList.add('logo-popped');
+      else sidebar.classList.remove('logo-popped');
     };
 
     window.addEventListener('scroll', checkScrollBottom, { passive: true });
     if (mainEl) mainEl.addEventListener('scroll', checkScrollBottom, { passive: true });
 
-    // 2. Ketuk pertama memunculkan logo penuh, ketuk kedua masuk ke Homebase
     homeDock.addEventListener('click', (e) => {
       if (!isMobile()) return;
       if (!sidebar.classList.contains('logo-popped')) {
@@ -301,12 +574,9 @@ export function initCoreAuth(onLogin) {
       }
     }, true);
 
-    // 3. Turunkan kembali logo jika mengetuk area luar dock
     document.addEventListener('click', (e) => {
       if (!isMobile()) return;
-      if (!homeDock.contains(e.target)) {
-        sidebar.classList.remove('logo-popped');
-      }
+      if (!homeDock.contains(e.target)) sidebar.classList.remove('logo-popped');
     });
   };
 

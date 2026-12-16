@@ -4,7 +4,7 @@
                       "unipath_journal", "unipath_notes/canvas".
    Interface modul: initUniPath() (UI lokal) dan startUniPath() (listener).
    ========================================================================== */
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from "./core.js";
 import { db, $, esc, icon, DATE_RE, todayStr, toDate, daysFrom, toast, publishData } from './core.js';
 /* ---------- State & helper lokal modul ---------- */
 const uniData = { items: [], journalEntries: [] };

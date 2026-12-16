@@ -2,7 +2,7 @@
    finance.js — TrackSite Finance 2.0 (Tahap 1: Core Cash Flow & Sub-Tabs)
    Koleksi: "finance" | Pengaturan: "settings/finance"
    ========================================================================== */
-import { collection, addDoc, onSnapshot, deleteDoc, doc, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { collection, addDoc, onSnapshot, deleteDoc, doc, setDoc, updateDoc } from "./core.js";
 import { db, $, $$, esc, icon, todayStr, fmtDate, money, sortByDate, fill, bindForm, toast, publishData, getStore, subscribeStore } from './core.js';
 import { exportFinanceCsv } from './power.js';
 
