@@ -11,7 +11,7 @@ import {
   setDoc as _setDoc,
   updateDoc as _updateDoc,
   deleteDoc as _deleteDoc
-} from "./core.js";
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
 // Re-export alat bantu baca & query Firestore agar semua modul lewat 1 pintu
