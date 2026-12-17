@@ -509,7 +509,7 @@
     <section class="module" id="tab-unipath" aria-labelledby="h-unipath" hidden>
       <header class="module-head">
         <h1 id="h-unipath">UniPath — Peta Petualangan Akademis</h1>
-        <p>Pendamping transisi dan peta jalan kelulusan SMA menuju gerbang perguruan tinggi impian.</p>
+        <p>Pendamping terpadu Road TO UGM: rutinitas tetap, fokus harian, kurikulum, dan log evaluasi SNBT.</p>
       </header>
 
       <!-- Peta Jalur Pendakian Interaktif -->
@@ -530,7 +530,7 @@
         </div>
       </div>
 
-      <!-- Ringkasan Countdown & Statistik Petualangan -->
+      <!-- Ringkasan Countdown, Target Gap & Statistik -->
       <div class="run-stats" id="up-top-stats"></div>
 
       <!-- Pengaturan Target Ujian & Kampus -->
@@ -540,7 +540,7 @@
           <div class="field"><label for="up-cfg-campus">Kampus & Jurusan Impian</label><input id="up-cfg-campus" type="text" placeholder="misal: S1 Akuntansi - UGM" required></div>
           <div class="field"><label for="up-cfg-exam">Nama Seleksi</label><input id="up-cfg-exam" type="text" placeholder="misal: UTBK - SNBT" required></div>
           <div class="field"><label for="up-cfg-date">Tanggal Hari-H Ujian</label><input id="up-cfg-date" type="date" required></div>
-          <div class="field"><label for="up-cfg-score">Target Skor Tryout</label><input id="up-cfg-score" type="number" min="0" step="1" placeholder="opsional"></div>
+          <div class="field"><label for="up-cfg-score">Target Skor Aman</label><input id="up-cfg-score" type="number" min="0" step="1" placeholder="misal: 710"></div>
           <div class="field wide"><label for="up-cfg-why">Alasan Kuat (Strong Why) Masuk Jurusan Ini</label><input id="up-cfg-why" type="text" placeholder="Alasan yang membakar semangat saat lelah belajar..."></div>
           <button type="button" class="btn" data-submit>Simpan Target</button>
         </form>
@@ -553,9 +553,133 @@
         <button type="button" role="tab" data-up="tab" data-uptab="journal">🌙 Jurnal Evaluasi</button>
       </div>
 
+      <!-- Strip Jadwal Hari Ini (Selalu tampil di bawah tombol sub-tab) -->
+      <div class="panel up-today-strip" id="up-today-strip"></div>
+
       <!-- TAB 1: STUDY HUB -->
       <div id="up-p-hub" role="tabpanel">
-        <div class="panel" style="margin-bottom:20px">
+        <!-- Rutinitas Harian Tetap & Rotasi Mingguan (Dual-Mode Notion Anchor) -->
+        <div class="panel up-sec-gap" id="up-schedule-panel">
+          <div class="list-head up-sched-head">
+            <div>
+              <h2 id="up-sched-title">Road TO UGM — Rutinitas & Rotasi Mingguan</h2>
+              <p class="muted" id="up-sched-sub">Blok jam & rotasi tetap terkunci. Cukup ubah isi sesi belajar dan centang progres harianmu.</p>
+            </div>
+            <div class="up-mode-bar">
+              <div class="up-seg" role="group" aria-label="Mode Jadwal">
+                <button type="button" data-up="mode" data-mode="school">Sekolah</button>
+                <button type="button" data-up="mode" data-mode="holiday">Liburan</button>
+              </div>
+              <button type="button" class="btn btn-quiet up-reset-btn" data-up="reset-week" data-reset="week" title="Arsipkan pekan ini lalu bersihkan centang mingguan">Reset Pekan</button>
+            </div>
+          </div>
+          <div id="up-schedule-board"></div>
+        </div>
+
+        <!-- Kurikulum & Tracker Bab 7 Subtes (Multi-Baris Polos + Auto-Feed) -->
+        <div class="panel up-sec-gap" id="up-curriculum-wrap">
+          <div class="list-head">
+            <div>
+              <h2>Kurikulum & Tracker Bab (7 Subtes)</h2>
+              <p class="muted">Daftar bab berstatus Belum / Sedang otomatis disarankan ke Strip Hari Ini sesuai jadwal subtes.</p>
+            </div>
+            <span class="pill" id="up-cur-prog">0 / 0 dikuasai</span>
+          </div>
+          <div class="up-pill-row" id="up-cur-tabs" role="group" aria-label="Pilih Subtes"></div>
+          <form class="up-cur-form" id="up-cur-bulk-form">
+            <div class="field">
+              <label for="up-cur-bulk-text">Tambah Materi <span id="up-cur-sub-label">PU</span> (1 baris = 1 bab, bebas tempel banyak baris sekaligus)</label>
+              <textarea id="up-cur-bulk-text" rows="3" placeholder="Contoh:&#10;Penalaran Induktif&#10;Silogisme & Negasi&#10;Pola Bilangan"></textarea>
+            </div>
+            <button type="button" class="btn" data-submit>+ Tambah ke Kurikulum</button>
+          </form>
+          <ul class="up-list up-cur-list" id="up-cur-list"></ul>
+        </div>
+
+        <!-- Error Log Journey (PRACTICE & TRYOUT) + Spaced Repetition -->
+        <div class="panel up-sec-gap" id="up-error-section">
+          <div class="list-head">
+            <div>
+              <h2>Error Log Journey</h2>
+              <p class="muted">Catat soal salah dari latihan & tryout. Jadwal review otomatis +3 hari → +7 hari → Mastered.</p>
+            </div>
+            <div class="up-err-badges" id="up-err-summary"></div>
+          </div>
+
+          <form class="form-grid up-err-form" id="up-err-form">
+            <div class="field">
+              <label for="up-err-kind">Sumber</label>
+              <select id="up-err-kind">
+                <option value="practice">Practice</option>
+                <option value="tryout">Try Out</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="up-err-sub">SubTest</label>
+              <select id="up-err-sub">
+                <option value="PU">PU</option>
+                <option value="PPU">PPU</option>
+                <option value="PBM">PBM</option>
+                <option value="PK">PK</option>
+                <option value="LBI">LBI</option>
+                <option value="LBE">LBE</option>
+                <option value="PM">PM</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="up-err-type">TypeofError</label>
+              <select id="up-err-type">
+                <option value="Conceptual">Conceptual</option>
+                <option value="Reading">Reading</option>
+                <option value="Careless">Careless</option>
+                <option value="Time">Time</option>
+                <option value="Strategy">Strategy</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="up-err-when">WhenYah?</label>
+              <input id="up-err-when" type="date" required>
+            </div>
+            <div class="field">
+              <label for="up-err-status">Status</label>
+              <select id="up-err-status">
+                <option value="Not Understood">Not Understood</option>
+                <option value="Understand but Unstable">Understand but Unstable</option>
+                <option value="Mastered">Mastered</option>
+              </select>
+            </div>
+            <div class="field wide">
+              <label for="up-err-note">Keterangan Salah</label>
+              <input id="up-err-note" type="text" maxlength="240" placeholder="Salah tanda negatif di pertidaksamaan kuadrat / salah tafsir paragraf 2..." required>
+            </div>
+            <button type="button" class="btn" data-submit>+ Catat Error</button>
+          </form>
+
+          <div class="up-err-toolbar" id="up-err-filters"></div>
+          <ul class="up-err-list" id="up-err-list"></ul>
+        </div>
+
+        <!-- Arsip Rekap Mingguan Otomatis -->
+        <details class="panel up-sec-gap" id="up-weeks-wrap">
+          <summary style="cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <span>🗂️ Arsip Rekap Mingguan</span>
+            <span class="pill" id="up-weeks-count">0 pekan</span>
+          </summary>
+          <ul class="up-list" id="up-weeks-list" style="margin-top:14px"></ul>
+        </details>
+
+        <!-- Catatan Blok Lama (tetap aman tersimpan, diringkas dalam lipatan) -->
+        <details class="panel up-sec-gap">
+          <summary style="cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <span>📝 Catatan Blok & Draf Bebas</span>
+            <span class="muted" id="up-note-status" style="font-size:12px;font-weight:500"></span>
+          </summary>
+          <p class="muted" style="margin:10px 0 12px">Ketik <b>/</b> di baris kosong untuk teks, daftar, checklist, atau tabel.</p>
+          <div class="up-note" id="up-note"></div>
+        </details>
+
+        <!-- Direktori Web & Sumber Belajar (PALING BAWAH sesuai permintaan) -->
+        <div class="panel">
           <div class="list-head"><h2>Direktori Web & Sumber Belajar</h2></div>
           <div class="up-links" id="up-links"></div>
           <form class="form-grid f-goal" id="up-link-form" style="margin-top:16px">
@@ -564,52 +688,75 @@
             <button type="button" class="btn" data-submit>Tambah Link</button>
           </form>
         </div>
-        <div class="panel">
-          <div class="list-head"><h2>Catatan Blok & Rutinitas</h2><span class="muted" id="up-note-status"></span></div>
-          <p class="muted" style="margin-bottom:12px">Tulis draf, rumus cepat, daftar bacaan, atau jadwal rutinitas. Ketik <b>/</b> di baris kosong untuk teks, daftar, checklist, atau tabel.</p>
-          <div class="up-note" id="up-note"></div>
-        </div>
       </div>
 
       <!-- TAB 2: PETA PERSIAPAN -->
-      <div id="up-p-map" class="up-two" role="tabpanel" hidden>
-        <div class="up-col">
-          <div class="panel">
-            <div class="list-head"><h2>Target Soal Harian</h2><span class="pill" id="up-today-load">Beban Hari Ini: 0 Soal</span></div>
-            <div class="up-debt-banner" id="up-debt-box"><div><b style="font-size:12.5px">Utang Belajar (Terkunci)</b><div class="muted" id="up-debt-desc"></div></div><strong class="num" id="up-debt-num">0 Soal</strong></div>
-            <form class="form-stack" id="up-log-form">
-              <div class="field"><label for="up-log-date">Tanggal</label><input id="up-log-date" type="date" required></div>
-              <div class="field"><label for="up-log-sub">Subtes</label><select id="up-log-sub"><option>Pengetahuan Kuantitatif</option><option>Matematika Lanjutan</option><option>Penalaran Matematika</option><option>Literasi B. Indonesia</option><option>Literasi B. Inggris</option><option>Penalaran Umum</option><option>Ekonomi / TKA</option></select></div>
-              <div class="field"><label for="up-log-target">Target baru (soal)</label><input id="up-log-target" type="number" min="0" step="1" required></div>
-              <div class="field"><label for="up-log-done">Berhasil dikerjakan (soal)</label><input id="up-log-done" type="number" min="0" step="1" required></div>
-              <p class="hint full" id="up-calc-preview"></p>
-              <button type="button" class="btn full" data-submit>Catat & Kunci Akumulasi</button>
-            </form>
-            <div class="list-head" style="margin-top:16px"><h2>Riwayat Soal</h2><span class="muted" id="up-log-count"></span></div>
-            <ul class="up-list" id="up-log-list"></ul>
+      <div id="up-p-map" role="tabpanel" hidden>
+        <!-- Peta Kekuatan 7 Subtes SNBT -->
+        <div class="panel up-sec-gap">
+          <div class="list-head">
+            <div>
+              <h2>Peta Kekuatan 7 Subtes SNBT</h2>
+              <p class="muted">Dihitung otomatis dari rincian skor Try Out dibanding Target Skor Aman, lengkap dengan pola Error Log.</p>
+            </div>
           </div>
-          <div class="panel">
-            <div class="list-head"><h2>Tryout Menuju Target</h2></div>
-            <div class="up-mini-row" id="up-to-stats"></div>
-            <div id="up-to-chart"></div>
-            <form class="form-stack" id="up-to-form" style="margin-top:12px">
-              <div class="field"><label for="up-to-date">Tanggal</label><input id="up-to-date" type="date" required></div>
-              <div class="field"><label for="up-to-score">Skor total</label><input id="up-to-score" type="number" min="0" step="1" required></div>
-              <div class="field full"><label for="up-to-name">Nama tryout / platform</label><input id="up-to-name" type="text" maxlength="80" placeholder="misal: Tryout Pahamify #3" required></div>
-              <button type="button" class="btn full" data-submit>Simpan Skor</button>
-            </form>
-            <ul class="up-list" id="up-to-list"></ul>
-          </div>
+          <div class="up-radar-insight" id="up-radar-insight"></div>
+          <div class="up-radar-grid" id="up-subtest-radar"></div>
         </div>
-        <div class="panel">
-          <div class="list-head"><h2>Admission Checklist</h2><span class="pill" id="up-doc-prog">0 / 0 siap</span></div>
-          <button type="button" class="btn btn-quiet" id="up-seed-docs" style="min-height:34px;padding:0 12px;font-size:13px;margin-bottom:12px">+ Muat Berkas Standar</button>
-          <form class="form-stack" id="up-doc-form" style="margin-bottom:12px">
-            <div class="field"><label for="up-doc-title">Berkas / tugas birokrasi</label><input id="up-doc-title" type="text" maxlength="100" required></div>
-            <div class="field"><label for="up-doc-cat">Kategori</label><select id="up-doc-cat"><option>Akun & Pendaftaran</option><option>Prestasi & Portofolio</option><option>Rapor & Ijazah</option><option>Jadwal Ujian</option></select></div>
-            <button type="button" class="btn full" data-submit>Tambah ke Checklist</button>
-          </form>
-          <div id="up-doc-list"></div>
+
+        <div class="up-two">
+          <div class="up-col">
+            <div class="panel">
+              <div class="list-head"><h2>Target Soal Harian</h2><span class="pill" id="up-today-load">Beban Hari Ini: 0 Soal</span></div>
+              <div class="up-debt-banner" id="up-debt-box"><div><b style="font-size:12.5px">Utang Belajar (Terkunci)</b><div class="muted" id="up-debt-desc"></div></div><strong class="num" id="up-debt-num">0 Soal</strong></div>
+              <form class="form-stack" id="up-log-form">
+                <div class="field"><label for="up-log-date">Tanggal</label><input id="up-log-date" type="date" required></div>
+                <div class="field"><label for="up-log-sub">Subtes</label><select id="up-log-sub"><option>Penalaran Umum (PU)</option><option>Pengetahuan & Pemahaman Umum (PPU)</option><option>Pemahaman Bacaan & Menulis (PBM)</option><option>Pengetahuan Kuantitatif (PK)</option><option>Literasi B. Indonesia (LBI)</option><option>Literasi B. Inggris (LBE)</option><option>Penalaran Matematika (PM)</option><option>Matematika Lanjutan</option><option>Ekonomi / TKA</option></select></div>
+                <div class="field"><label for="up-log-target">Target baru (soal)</label><input id="up-log-target" type="number" min="0" step="1" required></div>
+                <div class="field"><label for="up-log-done">Berhasil dikerjakan (soal)</label><input id="up-log-done" type="number" min="0" step="1" required></div>
+                <p class="hint full" id="up-calc-preview"></p>
+                <button type="button" class="btn full" data-submit>Catat & Kunci Akumulasi</button>
+              </form>
+              <div class="list-head" style="margin-top:16px"><h2>Riwayat Soal</h2><span class="muted" id="up-log-count"></span></div>
+              <ul class="up-list" id="up-log-list"></ul>
+            </div>
+
+            <div class="panel">
+              <div class="list-head"><h2>Tryout Menuju Target</h2></div>
+              <div class="up-mini-row" id="up-to-stats"></div>
+              <div id="up-to-chart"></div>
+              <form class="form-stack" id="up-to-form" style="margin-top:12px">
+                <div class="field"><label for="up-to-date">Tanggal</label><input id="up-to-date" type="date" required></div>
+                <div class="field"><label for="up-to-score">Skor total (auto jika isi subtes)</label><input id="up-to-score" type="number" min="0" step="1" placeholder="misal: 645"></div>
+                <div class="field full"><label for="up-to-name">Nama tryout / platform</label><input id="up-to-name" type="text" maxlength="80" placeholder="misal: Tryout Pahamify #3" required></div>
+                <details class="full up-to-sub-details">
+                  <summary>+ Rincian skor 7 subtes (opsional, untuk Peta Kekuatan)</summary>
+                  <div class="up-to-sub-grid">
+                    <div class="field"><label for="up-to-sub-pu">PU</label><input id="up-to-sub-pu" type="number" min="0" step="1" placeholder="0"></div>
+                    <div class="field"><label for="up-to-sub-ppu">PPU</label><input id="up-to-sub-ppu" type="number" min="0" step="1" placeholder="0"></div>
+                    <div class="field"><label for="up-to-sub-pbm">PBM</label><input id="up-to-sub-pbm" type="number" min="0" step="1" placeholder="0"></div>
+                    <div class="field"><label for="up-to-sub-pk">PK</label><input id="up-to-sub-pk" type="number" min="0" step="1" placeholder="0"></div>
+                    <div class="field"><label for="up-to-sub-lbi">LBI</label><input id="up-to-sub-lbi" type="number" min="0" step="1" placeholder="0"></div>
+                    <div class="field"><label for="up-to-sub-lbe">LBE</label><input id="up-to-sub-lbe" type="number" min="0" step="1" placeholder="0"></div>
+                    <div class="field"><label for="up-to-sub-pm">PM</label><input id="up-to-sub-pm" type="number" min="0" step="1" placeholder="0"></div>
+                  </div>
+                </details>
+                <button type="button" class="btn full" data-submit>Simpan Skor</button>
+              </form>
+              <ul class="up-list" id="up-to-list"></ul>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="list-head"><h2>Admission Checklist</h2><span class="pill" id="up-doc-prog">0 / 0 siap</span></div>
+            <button type="button" class="btn btn-quiet" id="up-seed-docs" style="min-height:34px;padding:0 12px;font-size:13px;margin-bottom:12px">+ Muat Berkas Standar</button>
+            <form class="form-stack" id="up-doc-form" style="margin-bottom:12px">
+              <div class="field"><label for="up-doc-title">Berkas / tugas birokrasi</label><input id="up-doc-title" type="text" maxlength="100" required></div>
+              <div class="field"><label for="up-doc-cat">Kategori</label><select id="up-doc-cat"><option>Akun & Pendaftaran</option><option>Prestasi & Portofolio</option><option>Rapor & Ijazah</option><option>Jadwal Ujian</option></select></div>
+              <button type="button" class="btn full" data-submit>Tambah ke Checklist</button>
+            </form>
+            <div id="up-doc-list"></div>
+          </div>
         </div>
       </div>
 
