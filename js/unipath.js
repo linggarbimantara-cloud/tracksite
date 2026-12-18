@@ -1,10 +1,10 @@
 /* ==========================================================================
-   UniPath 2.0 — ES Module (Road TO UGM Dual-Mode Anchor + SNBT Command Hub)
+   UniPath 3.0 — ES Module (Briefing Hari Ini, Dual-Mode Schedule Board Sekolah/Rumah, SNBT Hub)
    Koleksi Firestore:
      - "unipath" (config/log/doc/tryout/link/journal lama)
      - "unipath_journal"
      - "unipath_notes/canvas"
-     - "settings/unipath" (mode, checks, sessionNotes, microChecks, weekStart)
+     - "settings/unipath" (mode, checks, sessionNotes, weekStart, schedule kustom per mode)
      - "settings/unipath_curriculum" (daftar bab 7 subtes & review schedule)
      - "unipath_errors" (Error Log Journey: practice & tryout + SRS)
      - "unipath_weeks" (Arsip rekap mingguan saat Reset Pekan)
@@ -13,93 +13,90 @@
 import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from "./core.js";
 import { db, $, esc, icon, pad, DATE_RE, todayStr, toDate, daysFrom, toast, publishData, setTab } from './core.js';
 
-/* ---------- Konstanta & Jangkar Jadwal Notion ---------- */
+/* ---------- Konstanta, Template Jadwal Notion & Daftar Subtes ---------- */
 const SUBTESTS = [
-  { code: 'PU', name: 'Penalaran Umum' },
-  { code: 'PPU', name: 'Pengetahuan & Pemahaman Umum' },
-  { code: 'PBM', name: 'Pemahaman Bacaan & Menulis' },
-  { code: 'PK', name: 'Pengetahuan Kuantitatif' },
-  { code: 'LBI', name: 'Literasi B. Indonesia' },
-  { code: 'LBE', name: 'Literasi B. Inggris' },
-  { code: 'PM', name: 'Penalaran Matematika' }
+  { code: 'PU', name: 'Penalaran Umum', short: 'Penalaran Umum' },
+  { code: 'PPU', name: 'Pengetahuan & Pemahaman Umum', short: 'Pengetahuan Umum' },
+  { code: 'PBM', name: 'Pemahaman Bacaan & Menulis', short: 'Bacaan & Menulis' },
+  { code: 'PK', name: 'Pengetahuan Kuantitatif', short: 'Kuantitatif' },
+  { code: 'LBI', name: 'Literasi B. Indonesia', short: 'Literasi Indonesia' },
+  { code: 'LBE', name: 'Literasi B. Inggris', short: 'Literasi Inggris' },
+  { code: 'PM', name: 'Penalaran Matematika', short: 'Penalaran Mat.' }
 ];
 const SUBTEST_CODES = SUBTESTS.map(s => s.code);
 const ERROR_TYPES = ['Conceptual', 'Reading', 'Careless', 'Time', 'Strategy'];
 const ERROR_STATUSES = ['Not Understood', 'Understand but Unstable', 'Mastered'];
 const CUR_STATUSES = ['Belum', 'Sedang', 'Review', 'Kuasai'];
+const ROUTINE_CATS = ['Deep Work', 'Bimbel', 'Eksplorasi', 'Spiritual', 'Sekolah', 'Rutinitas'];
+const TIMELINE_CATS = ['Deep Work', 'Bimbel', 'Eksplorasi'];
 
 const DAY_NAMES_SCHOOL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_NAMES_HOLIDAY = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Senin -> Minggu/Ahad
+const BIMBEL_SLOTS = [['b', 'Beforenoon'], ['n', 'Noon'], ['a', 'Afternoon']];
 
-const SCHOOL_ROUTINE = [
-  { id: 's01', start: '04:00', end: '', task: 'WakeUp', reason: 'Start your day' },
-  { id: 's02', start: '04:00', end: '05:00', task: 'Pray for Shubuh', reason: 'increase SQ' },
-  { id: 's03', start: '05:00', end: '05:30', task: 'TableofDoing', reason: 'waktukosong' },
-  { id: 's04', start: '05:30', end: '06:00', task: 'Take a Bath', reason: 'Prep for morning' },
-  { id: 's05', start: '06:00', end: '06:30', task: 'Breakfast', reason: 'supply energon' },
-  { id: 's06', start: '06:30', end: '07:00', task: 'Pray Dhuha (1)', reason: 'Spiritual' },
-  { id: 's07', start: '07:00', end: '09:40', task: 'school 1-4', reason: 'Academic for Knowledge' },
-  { id: 's08', start: '09:40', end: '10:10', task: 'Pray Dhuha (2)', reason: 'Spiritual' },
-  { id: 's09', start: '10:10', end: '12:50', task: 'school 5-8', reason: 'Academic for Knowledge' },
-  { id: 's10', start: '12:50', end: '13:30', task: 'Sholat Dhuhur', reason: 'increase SQ' },
-  { id: 's11', start: '13:30', end: '14:00', task: 'Lunch', reason: 'supply energon' },
-  { id: 's12', start: '14:00', end: '15:00', task: 'BimbelTime!', reason: 'waktukosong' },
-  { id: 's13', start: '15:00', end: '15:30', task: 'Pray Ashar', reason: 'increase SQ' },
-  { id: 's14', start: '15:30', end: '16:00', task: 'Take a Bath', reason: 'prep for night' },
-  { id: 's15', start: '16:00', end: '16:30', task: 'BimbelTime!', reason: 'whatever' },
-  { id: 's16', start: '16:30', end: '17:30', task: 'Worship', reason: 'Spiritual' },
-  { id: 's17', start: '17:30', end: '18:00', task: 'Pray for Maghrib', reason: 'increase SQ' },
-  { id: 's18', start: '18:00', end: '18:30', task: 'Dinner', reason: 'supply energon' },
-  { id: 's19', start: '18:30', end: '20:00', task: 'Ngaji', reason: 'Learn in Islam' },
-  { id: 's20', start: '20:00', end: '20:45', task: 'Pray for Isya', reason: 'increase SQ' },
-  { id: 's21', start: '20:45', end: '21:00', task: 'Journaling', reason: 'Refleksion this day', link: 'journal' },
-  { id: 's22', start: '21:00', end: '03:00', task: 'Sleeping well', reason: 'Human Recovery' },
-  { id: 's23', start: '03:00', end: '04:00', task: 'Deep Work SNBT', reason: 'Latihan Soal utama', tag: 'pra-Subuh' }
-];
+// [id, mulai, selesai, aktivitas, tujuan, kategori, tautan]
+const routineRows = rows => rows.map(([id, start, end, task, reason, cat, link]) => ({ id, start, end, task, reason, cat, ...(link ? { link } : {}) }));
 
-const SCHOOL_ROTATION = {
-  1: { morning: 'PK', topic: 'PPU', bimbel: 'Afternoon: RuangGuru', codes: ['PK', 'PPU'] },
-  2: { morning: 'Jogging', topic: 'PK', bimbel: 'Afternoon: RuangGuru', codes: ['PK'], run: true },
-  3: { morning: 'Jogging', topic: 'PU', bimbel: 'Beforenoon: RuangGuru', codes: ['PU'], run: true },
-  4: { morning: 'PU', topic: 'TRYOUT mini', bimbel: 'Beforenoon: RuangGuru', codes: ['PU'] },
-  5: { morning: 'Jogging', topic: 'LBI & LBE', bimbel: '', codes: ['LBI', 'LBE'], run: true },
-  6: { morning: 'PM', topic: 'PM', bimbel: '', codes: ['PM'] },
-  0: { morning: 'Random', topic: 'PBM (mix)', bimbel: 'Noon: Bahasa Inggris', codes: ['PBM'] }
+const DEFAULT_SCHEDULE = {
+  school: {
+    routine: routineRows([
+      ['s01', '04:00', '', 'WakeUp', 'Start your day', 'Rutinitas'],
+      ['s02', '04:00', '05:00', 'Pray for Shubuh', 'increase SQ', 'Spiritual'],
+      ['s03', '05:00', '05:30', 'TableofDoing', 'waktukosong', 'Deep Work'],
+      ['s04', '05:30', '06:00', 'Take a Bath', 'Prep for morning', 'Rutinitas'],
+      ['s05', '06:00', '06:30', 'Breakfast', 'supply energon', 'Rutinitas'],
+      ['s06', '06:30', '07:00', 'Pray Dhuha (1)', 'Spiritual', 'Spiritual'],
+      ['s07', '07:00', '09:40', 'school 1-4', 'Academic for Knowledge', 'Sekolah'],
+      ['s08', '09:40', '10:10', 'Pray Dhuha (2)', 'Spiritual', 'Spiritual'],
+      ['s09', '10:10', '12:50', 'school 5-8', 'Academic for Knowledge', 'Sekolah'],
+      ['s10', '12:50', '13:30', 'Sholat Dhuhur', 'increase SQ', 'Spiritual'],
+      ['s11', '13:30', '14:00', 'Lunch', 'supply energon', 'Rutinitas'],
+      ['s12', '14:00', '15:00', 'BimbelTime!', 'waktukosong', 'Bimbel'],
+      ['s13', '15:00', '15:30', 'Pray Ashar', 'increase SQ', 'Spiritual'],
+      ['s14', '15:30', '16:00', 'Take a Bath', 'prep for night', 'Rutinitas'],
+      ['s15', '16:00', '16:30', 'BimbelTime!', 'whatever', 'Bimbel'],
+      ['s16', '16:30', '17:30', 'Worship', 'Spiritual', 'Spiritual'],
+      ['s17', '17:30', '18:00', 'Pray for Maghrib', 'increase SQ', 'Spiritual'],
+      ['s18', '18:00', '18:30', 'Dinner', 'supply energon', 'Rutinitas'],
+      ['s19', '18:30', '20:00', 'Ngaji', 'Learn in Islam', 'Spiritual'],
+      ['s20', '20:00', '20:45', 'Pray for Isya', 'increase SQ', 'Spiritual'],
+      ['s21', '20:45', '21:00', 'Journaling', 'Refleksion this day', 'Eksplorasi', 'journal'],
+      ['s22', '21:00', '03:00', 'Sleeping well', 'Human Recovery', 'Rutinitas'],
+      ['s23', '03:00', '04:00', 'Deep Work SNBT', 'Latihan Soal utama', 'Deep Work']
+    ]),
+    // b = Beforenoon, n = Noon, a = Afternoon
+    bimbel: { 1: { a: 'RuangGuru' }, 2: { a: 'RuangGuru' }, 3: { b: 'RuangGuru' }, 4: { b: 'RuangGuru' }, 5: {}, 6: {}, 0: { n: 'Bahasa Inggris' } },
+    doing: {
+      1: { morning: 'PK', topic: 'PPU' }, 2: { morning: 'Jogging', topic: 'PK' }, 3: { morning: 'Jogging', topic: 'PU' },
+      4: { morning: 'PU', topic: 'TRYOUT mini' }, 5: { morning: 'Jogging', topic: 'LBI & LBE' }, 6: { morning: 'PM', topic: 'PM' },
+      0: { morning: 'Random', topic: 'PBM (mix)' }
+    }
+  },
+  holiday: {
+    routine: routineRows([
+      ['h01', '04:00', '05:00', 'Sholat Shubuh', 'Spiritual', 'Spiritual'],
+      ['h02', '05:00', '06:00', 'Reading Hour', 'Menambah insight', 'Eksplorasi'],
+      ['h03', '06:00', '08:00', 'Bersih-bersih rumah', 'Home sweet Home', 'Rutinitas'],
+      ['h04', '08:00', '10:00', 'whatever do you want', 'Fleksibel', 'Rutinitas'],
+      ['h05', '10:00', '12:00', 'Istirahat, mandi, makan', 'Recovery', 'Rutinitas'],
+      ['h06', '12:00', '12:30', 'Sholat Dhuhur', 'Spiritual', 'Spiritual'],
+      ['h07', '12:30', '15:00', 'SNBT Deep Work Session', 'Fokus Utama', 'Deep Work'],
+      ['h08', '15:00', '15:30', 'Sholat Ashar', 'Spiritual', 'Spiritual'],
+      ['h09', '15:30', '17:30', 'SNBT Deep Work Session', 'Fokus Utama', 'Deep Work'],
+      ['h10', '17:30', '18:00', 'Maghrib', 'Spiritual', 'Spiritual'],
+      ['h11', '18:00', '19:00', 'Praying / Worship', 'Spiritual', 'Spiritual'],
+      ['h12', '19:00', '19:30', "Sholat Isya'", 'Spiritual', 'Spiritual'],
+      ['h13', '19:30', '21:00', 'Eksplorasi minat & Karir', 'Eksplorasi', 'Eksplorasi'],
+      ['h14', '21:00', '22:00', 'Evaluasi Harian', 'Review', 'Eksplorasi', 'journal']
+    ]),
+    rotation: {
+      1: { sun: 'PU', moon: 'Accounting' }, 2: { sun: 'LBI', moon: 'Tax' }, 3: { sun: 'LBE', moon: 'Business' },
+      4: { sun: 'PK', moon: 'Management' }, 5: { sun: 'PM', moon: 'Publik Policy' },
+      6: { sun: 'Try Out bro', moon: 'Communication Science & Debate' }, 0: { sun: 'PPU & PBM', moon: 'Reflection and Journaling' }
+    }
+  }
 };
-
-const HOLIDAY_ROUTINE = [
-  { id: 'h01', start: '04:00', end: '05:00', task: 'Sholat Shubuh', reason: 'Spiritual' },
-  { id: 'h02', start: '05:00', end: '06:00', task: 'Reading Hour', reason: 'Menambah insight' },
-  { id: 'h03', start: '06:00', end: '08:00', task: 'Bersih-bersih rumah', reason: 'Home sweet Home' },
-  { id: 'h04', start: '08:00', end: '10:00', task: 'whatever do you want', reason: 'Fleksibel' },
-  { id: 'h05', start: '10:00', end: '12:00', task: 'Istirahat, mandi, makan', reason: 'Recovery' },
-  { id: 'h06', start: '12:00', end: '12:30', task: 'Sholat Dhuhur', reason: 'Spiritual' },
-  { id: 'h07', start: '12:30', end: '15:00', task: 'SNBT Deep Work Session', reason: 'Fokus Utama' },
-  { id: 'h08', start: '15:00', end: '15:30', task: 'Sholat Ashar', reason: 'Spiritual' },
-  { id: 'h09', start: '15:30', end: '17:30', task: 'SNBT Deep Work Session', reason: 'Fokus Utama' },
-  { id: 'h10', start: '17:30', end: '18:00', task: 'Maghrib', reason: 'Spiritual' },
-  { id: 'h11', start: '18:00', end: '19:00', task: 'Praying / Worship', reason: 'Spiritual' },
-  { id: 'h12', start: '19:00', end: '19:30', task: "Sholat Isya'", reason: 'Spiritual' },
-  { id: 'h13', start: '19:30', end: '21:00', task: 'Eksplorasi minat & Karir', reason: 'Eksplorasi' },
-  { id: 'h14', start: '21:00', end: '22:00', task: 'Evaluasi Harian', reason: 'Review', link: 'journal' }
-];
-
-const HOLIDAY_ROTATION = {
-  1: { sun: 'PU', moon: 'Accounting', codes: ['PU'] },
-  2: { sun: 'LBI', moon: 'Tax', codes: ['LBI'] },
-  3: { sun: 'LBE', moon: 'Business', codes: ['LBE'] },
-  4: { sun: 'PK', moon: 'Management', codes: ['PK'] },
-  5: { sun: 'PM', moon: 'Publik Policy', codes: ['PM'] },
-  6: { sun: 'Try Out bro', moon: 'Communication Science & Debate', codes: [] },
-  0: { sun: 'PPU & PBM', moon: 'Reflection and Journaling', codes: ['PPU', 'PBM'], link: 'journal' }
-};
-
-const DEFAULT_MICROS = [
-  'Drill 10 soal cepat',
-  'Review error jatuh tempo',
-  'Baca 1 artikel literasi'
-];
 
 /* ---------- State & helper lokal modul ---------- */
 const uniData = {
@@ -111,10 +108,13 @@ const uniData = {
   weeks: []
 };
 const uiState = {
-  activeCurSub: 'PU',
+  activeCurSub: 'ALL',
   errKindFilter: 'all',
   errShowMastered: false,
-  errDueOnly: false
+  errDueOnly: false,
+  editMode: false,
+  scheduleDraft: null,
+  lastDay: todayStr()
 };
 const noteEditor = { blocks: [], dirty: false, saveTimer: null };
 let slashMenu = null;
@@ -128,7 +128,8 @@ function defaultSettings() {
     routineChecks: { school: {}, holiday: {} },
     weeklyChecks: { school: {}, holiday: {} },
     sessionNotes: { school: {}, holiday: {} },
-    microChecks: [false, false, false]
+    microChecks: [false, false, false],
+    schedule: { school: null, holiday: null }
   };
 }
 
@@ -140,6 +141,7 @@ const formatDateId = dateStr => DATE_RE.test(dateStr || '') ? toDate(dateStr).to
 const readValue = elementId => ($('#' + elementId)?.value || '').trim();
 const isFormValid = formSelector => $(formSelector).reportValidity();
 const safeUrl = url => /^https?:\/\//i.test(String(url || '')) ? url : '#';
+const cloneJson = value => JSON.parse(JSON.stringify(value));
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const deleteButton = (collectionName, id) =>
   '<button type="button" class="icon-btn danger" data-up="del" data-col="' + collectionName + '" data-id="' + esc(id) + '" aria-label="Hapus">' + icon('x') + '</button>';
@@ -163,13 +165,19 @@ function parseClockMin(str) {
   return (parts[0] || 0) * 60 + (parts[1] || 0);
 }
 
+// Akurat lintas tengah malam (21:00–03:00, 23:30–00:30). Blok tanpa jam selesai = penanda titik, bukan "Sekarang".
 function isRoutineNow(start, end) {
+  if (!start || !end) return false;
   const now = new Date();
   const cur = now.getHours() * 60 + now.getMinutes();
-  const s = parseClockMin(start);
-  if (!end) return cur >= s && cur < s + 10;
-  const e = parseClockMin(end);
+  const s = parseClockMin(start), e = parseClockMin(end);
+  if (s === e) return false;
   return s < e ? (cur >= s && cur < e) : (cur >= s || cur < e);
+}
+
+function durationMinutes(start, end) {
+  if (!start || !end) return null;
+  return (parseClockMin(end) - parseClockMin(start) + 1440) % 1440 || null;
 }
 
 function runFirestoreAction(action, errorMessage) {
@@ -179,6 +187,20 @@ function runFirestoreAction(action, errorMessage) {
   });
 }
 
+function sanitizeSchedule(raw, mode) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.routine)) return null;
+  const base = DEFAULT_SCHEDULE[mode];
+  const routine = raw.routine.map((row, i) => ({
+    id: String(row.id || 'r' + i), start: String(row.start || ''), end: String(row.end || ''),
+    task: String(row.task || ''), reason: String(row.reason || ''),
+    cat: ROUTINE_CATS.includes(row.cat) ? row.cat : 'Rutinitas',
+    ...(row.link === 'journal' ? { link: 'journal' } : {})
+  }));
+  return mode === 'school'
+    ? { routine, bimbel: { ...base.bimbel, ...(raw.bimbel || {}) }, doing: { ...base.doing, ...(raw.doing || {}) } }
+    : { routine, rotation: { ...base.rotation, ...(raw.rotation || {}) } };
+}
+
 function normalizeSettings(raw) {
   const base = defaultSettings();
   if (!raw || typeof raw !== 'object') return base;
@@ -186,35 +208,21 @@ function normalizeSettings(raw) {
     mode: raw.mode === 'holiday' ? 'holiday' : 'school',
     checkDate: raw.checkDate || '',
     weekStart: raw.weekStart || base.weekStart,
-    routineChecks: {
-      school: { ...(raw.routineChecks?.school || {}) },
-      holiday: { ...(raw.routineChecks?.holiday || {}) }
-    },
-    weeklyChecks: {
-      school: { ...(raw.weeklyChecks?.school || {}) },
-      holiday: { ...(raw.weeklyChecks?.holiday || {}) }
-    },
-    sessionNotes: {
-      school: { ...(raw.sessionNotes?.school || {}) },
-      holiday: { ...(raw.sessionNotes?.holiday || {}) }
-    },
-    microChecks: Array.isArray(raw.microChecks) && raw.microChecks.length === 3
-      ? raw.microChecks.map(Boolean)
-      : [false, false, false]
+    routineChecks: { school: { ...(raw.routineChecks?.school || {}) }, holiday: { ...(raw.routineChecks?.holiday || {}) } },
+    weeklyChecks: { school: { ...(raw.weeklyChecks?.school || {}) }, holiday: { ...(raw.weeklyChecks?.holiday || {}) } },
+    sessionNotes: { school: { ...(raw.sessionNotes?.school || {}) }, holiday: { ...(raw.sessionNotes?.holiday || {}) } },
+    microChecks: Array.isArray(raw.microChecks) ? raw.microChecks : base.microChecks, // dipertahankan agar data lama tidak hilang
+    schedule: { school: sanitizeSchedule(raw.schedule?.school, 'school'), holiday: sanitizeSchedule(raw.schedule?.holiday, 'holiday') }
   };
 }
 
-// Reset harian dilakukan secara visual dulu (0 silent write agar Undo Stack bersih)
+// Reset harian dilakukan secara visual dulu (0 silent write ke Firestore)
 function getEffectiveRoutineChecks(mode) {
-  return uniData.settings.checkDate === todayStr()
-    ? { ...(uniData.settings.routineChecks[mode] || {}) }
-    : {};
+  return uniData.settings.checkDate === todayStr() ? { ...(uniData.settings.routineChecks[mode] || {}) } : {};
 }
-function getEffectiveMicroChecks() {
-  return uniData.settings.checkDate === todayStr()
-    ? uniData.settings.microChecks.slice()
-    : [false, false, false];
-}
+
+const getSavedSchedule = mode => uniData.settings.schedule?.[mode] || DEFAULT_SCHEDULE[mode];
+const getSchedule = mode => (uiState.editMode && uiState.scheduleDraft ? uiState.scheduleDraft[mode] : getSavedSchedule(mode));
 
 function saveSettings(next) {
   const payload = { ...next, ts: Date.now() };
@@ -318,188 +326,269 @@ function saveConfig() {
 }
 
 /* ==========================================================================
-   BLOK 2 — Strip "Jadwal Hari Ini" & Dual-Mode Schedule Board (Notion Anchor)
+   BLOK 2 — Briefing Hari Ini & Dual-Mode Schedule Board (Sekolah / Rumah, editable)
    ========================================================================== */
+const MODE_LABEL = { school: 'Sekolah', holiday: 'Rumah' };
+
+function applyModeTheme() {
+  $('#tab-unipath').dataset.upMode = uniData.settings.mode;
+}
+
+// Kode subtes dari teks sel ("PK", "LBI & LBE", "PBM (mix)") — selain itu pill netral.
+function subtestOf(text) {
+  const first = String(text || '').trim().split(/[^A-Za-z]+/)[0].toUpperCase();
+  return SUBTEST_CODES.includes(first) ? first : '';
+}
+
+function pillHtml(label, attrs = '') {
+  const code = subtestOf(label);
+  return '<span class="up-sp"' + (code ? ' data-sub="' + code + '"' : '') + attrs + '>' + esc(label) + '</span>';
+}
+
+// Fokus wajib hari ini = isi sel rotasi (Morning/Topic atau Sun/Moon), dipecah per "&".
+function focusPills(mode, day) {
+  const schedule = getSchedule(mode);
+  const cells = mode === 'school'
+    ? [schedule.doing[day]?.morning, schedule.doing[day]?.topic]
+    : [schedule.rotation[day]?.sun, schedule.rotation[day]?.moon];
+  const seen = new Set(), pills = [];
+  cells.forEach(text => String(text || '').split(/\s*&\s*/).map(part => part.trim()).filter(Boolean).forEach(part => {
+    if (seen.has(part.toLowerCase())) return;
+    seen.add(part.toLowerCase());
+    pills.push({ label: part, code: subtestOf(part) });
+  }));
+  return pills;
+}
+
+function sessionTopic(row, mode, day, pills, rincian) {
+  if (row.cat === 'Bimbel') {
+    const slots = getSchedule(mode).bimbel?.[day] || {};
+    const text = BIMBEL_SLOTS.filter(([key]) => slots[key]).map(([key, label]) => slots[key] + ' (' + label + ')').join(', ');
+    return text || 'Tidak ada bimbel hari ini';
+  }
+  if (row.cat === 'Deep Work') return rincian || pills.map(p => p.label).join(' • ') || row.reason;
+  return row.reason || '';
+}
+
+function motivationLine(sessionCount, totalMinutes) {
+  const config = getConfig();
+  const scores = itemsOfKind('tryout').filter(t => isFinite(t.score) && +t.score > 0).map(t => +t.score);
+  if (config.targetScore && scores.length) {
+    const average = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    const gap = config.targetScore - average;
+    return gap > 0
+      ? 'Rata-rata TO ' + average + ' — tinggal ' + gap + ' poin menuju ' + config.targetScore + '. Cicil lewat ' + sessionCount + ' sesi hari ini.'
+      : 'Rata-rata TO ' + average + ' sudah di atas target ' + config.targetScore + '. Jaga ritme!';
+  }
+  return sessionCount
+    ? sessionCount + ' sesi fokus hari ini · total ' + totalMinutes + ' menit. Selesaikan satu per satu.'
+    : 'Tidak ada sesi fokus terjadwal — pakai hari ini untuk review.';
+}
+
 function renderTodayStrip() {
   const el = $('#up-today-strip');
   if (!el) return;
-  if (el.contains(document.activeElement) && document.activeElement.matches('input[type="text"]')) return;
-
-  const mode = uniData.settings.mode;
-  const dayIdx = new Date().getDay();
-  const isSchool = mode === 'school';
-  const dayName = isSchool ? DAY_NAMES_SCHOOL[dayIdx] : DAY_NAMES_HOLIDAY[dayIdx];
-  const rot = isSchool ? SCHOOL_ROTATION[dayIdx] : HOLIDAY_ROTATION[dayIdx];
-  const focusKey = 'd' + dayIdx;
-  const savedFocus = uniData.settings.sessionNotes[mode]?.[focusKey] || '';
+  applyModeTheme();
+  const { mode } = uniData.settings;
+  const today = new Date(), day = today.getDay();
+  const pills = focusPills(mode, day);
+  const rincian = uniData.settings.sessionNotes[mode]?.['d' + day] || '';
+  const sessions = getSchedule(mode).routine.filter(row => TIMELINE_CATS.includes(row.cat));
+  const totalMinutes = sessions.reduce((sum, row) => sum + (durationMinutes(row.start, row.end) || 0), 0);
   const due = getDueItems();
-  const microChecks = getEffectiveMicroChecks();
+  const suggestions = uniData.curriculum
+    .filter(c => pills.some(p => p.code === c.sub) && (c.status === 'Belum' || c.status === 'Sedang')).slice(0, 2);
+  const isRunDay = pills.some(p => /jogging/i.test(p.label));
 
-  // Auto-feed: ambil maks 2 bab Belum / Sedang dari subtes wajib hari ini
-  const suggestions = rot.codes.length
-    ? uniData.curriculum
-      .filter(c => rot.codes.includes(c.sub) && (c.status === 'Belum' || c.status === 'Sedang'))
-      .slice(0, 2)
-    : [];
-
-  const infoTags = isSchool
-    ? [
-      'Morning: <b>' + esc(rot.morning) + '</b>',
-      'Topic: <b>' + esc(rot.topic) + '</b>',
-      rot.bimbel ? 'Bimbel: <b>' + esc(rot.bimbel) + '</b>' : 'Bimbel: <span class="muted">—</span>'
-    ]
-    : [
-      'Sun (SNBT): <b>' + esc(rot.sun) + '</b>',
-      'Moon (Karir): <b>' + esc(rot.moon) + '</b>'
-    ];
-
-  const isNewWeek = uniData.settings.weekStart && uniData.settings.weekStart !== currentWeekStart();
+  const sessionCards = sessions.map(row => {
+    const minutes = durationMinutes(row.start, row.end);
+    return '<div class="up-tl-card' + (isRoutineNow(row.start, row.end) ? ' is-now' : '') + '" data-cat="' + slug(row.cat) + '" data-rstart="' + esc(row.start) + '" data-rend="' + esc(row.end) + '">' +
+      '<span class="up-tl-time num">' + esc(row.start) + (row.end ? '–' + esc(row.end) : '') + (minutes ? '<small>' + minutes + ' mnt</small>' : '') + '</span>' +
+      '<b>' + esc(row.task) + '</b><span class="muted">' + esc(sessionTopic(row, mode, day, pills, rincian)) + '</span></div>';
+  }).join('');
 
   el.innerHTML =
-    '<div class="up-strip-top">' +
-      '<div class="up-strip-title">' +
-        '<span class="up-mode-pill ' + mode + '">' + (isSchool ? 'Mode Sekolah' : 'Mode Liburan') + '</span>' +
-        '<strong>Hari Ini: ' + esc(dayName) + '</strong>' +
-        '<span class="up-strip-meta">' + infoTags.join(' <span class="up-dot">•</span> ') + '</span>' +
+    '<div class="up-hero-top">' +
+      '<div class="up-hero-title">' +
+        '<span class="up-mode-badge">' + MODE_LABEL[mode] + '</span>' +
+        '<h2>' + esc(today.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</h2>' +
+        '<p>' + esc(motivationLine(sessions.length, totalMinutes)) + '</p>' +
       '</div>' +
-      '<div class="up-strip-actions">' +
-        (rot.run ? '<button type="button" class="up-chip-btn" data-up="go-runs">🏃 Daily Run</button>' : '') +
+      '<div class="up-hero-actions">' +
+        (isRunDay ? '<button type="button" class="up-chip-btn" data-up="go-runs">🏃 Daily Run</button>' : '') +
         '<button type="button" class="up-chip-btn" data-up="tab" data-uptab="journal">🌙 Jurnal</button>' +
         (due.total > 0 ? '<button type="button" class="up-chip-btn is-due" data-up="jump-due">⏰ Waktunya Review (' + due.total + ')</button>' : '') +
-        (isNewWeek ? '<span class="up-chip-warn">Pekan baru — pertimbangkan Reset Pekan</span>' : '') +
       '</div>' +
     '</div>' +
-    '<div class="up-strip-grid">' +
-      '<div class="up-focus-box">' +
-        '<label for="up-today-focus-in">Fokus Sesi Belajar Hari Ini</label>' +
-        '<input id="up-today-focus-in" type="text" maxlength="160" data-up-slot-note="' + focusKey + '" placeholder="Tulis bab / target soal untuk sesi hari ini..." value="' + esc(savedFocus) + '">' +
+    '<div class="up-hero-body">' +
+      '<div class="up-hero-focus">' +
+        '<span class="up-eyebrow">Fokus Utama Hari Ini</span>' +
+        '<div class="up-pills">' + (pills.length ? pills.map(p => pillHtml(p.label)).join('') : '<span class="muted">Belum ada rotasi untuk hari ini</span>') + '</div>' +
+        '<p class="up-rincian">' + (rincian ? esc(rincian) : '<span class="muted">Belum ada rincian materi. Isi di tabel jadwal atau pilih saran bab.</span>') + '</p>' +
         (suggestions.length
-          ? '<div class="up-sugg-row"><span class="muted">Saran bab:</span>' + suggestions.map(c =>
-            '<button type="button" class="up-sugg-chip" data-up="pick-topic" data-topic="' + esc(c.sub + ' — ' + c.title) + '">+ ' + esc(c.sub + ': ' + c.title) + '</button>').join('') + '</div>'
+          ? '<div class="up-sugg-row">' + suggestions.map(c =>
+            '<button type="button" class="up-sugg-chip" data-sub="' + c.sub + '" data-up="pick-topic" data-topic="' + esc(c.sub + ' — ' + c.title) + '">+ ' + esc(c.sub + ': ' + c.title) + '</button>').join('') + '</div>'
           : '') +
       '</div>' +
-      '<div class="up-micro-box">' +
-        '<span class="up-micro-label">3 Misi Mikro Harian</span>' +
-        '<div class="up-micro-list">' + DEFAULT_MICROS.map((label, i) =>
-          '<button type="button" class="up-micro-btn' + (microChecks[i] ? ' on' : '') + '" data-up="micro" data-idx="' + i + '" aria-pressed="' + microChecks[i] + '">' +
-          '<span class="up-mini-chk">' + (microChecks[i] ? icon('check') : '') + '</span><span>' + esc(label) + '</span></button>').join('') +
-        '</div>' +
+      '<div class="up-hero-tl">' +
+        '<span class="up-eyebrow">Sesi Belajar Hari Ini</span>' +
+        (sessionCards ? '<div class="up-tl-grid">' + sessionCards + '</div>' : '<p class="muted">Belum ada blok Deep Work / Bimbel / Eksplorasi di jadwal.</p>') +
       '</div>' +
     '</div>';
+}
+
+/* --- Papan jadwal: builder per tabel --- */
+const editInput = (table, attrs, value, type = 'text') =>
+  '<input class="up-in" type="' + type + '" data-up-ed="' + table + '" ' + attrs + ' value="' + esc(value || '') + '"' + (type === 'text' ? ' maxlength="60"' : '') + '>';
+const dayCell = (dayName, isToday) => '<div class="up-t-day"><b>' + dayName + '</b>' + (isToday ? '<span class="up-today-dot">Hari Ini</span>' : '') + '</div>';
+const plainCell = value => value ? esc(value) : '<span class="muted">—</span>';
+
+function routineCardHtml(schedule, checks, editing) {
+  const done = schedule.routine.filter(row => checks[row.id]).length;
+  const head = '<div class="up-card-head"><strong>Daily Routine</strong>' +
+    (editing ? '<span class="muted">' + schedule.routine.length + ' baris</span>' : '<span class="pill">' + done + ' / ' + schedule.routine.length + ' hari ini</span>') + '</div>';
+  if (editing) {
+    return '<section class="up-card">' + head + '<div class="up-rows">' + schedule.routine.map((row, i) => {
+      const field = (name, type, label) => editInput('routine', 'data-i="' + i + '" data-f="' + name + '" aria-label="' + label + '"', row[name], type);
+      return '<div class="up-r-row is-edit" data-cat="' + slug(row.cat) + '">' + field('start', 'time', 'Jam mulai') + field('end', 'time', 'Jam selesai') +
+        field('task', 'text', 'Aktivitas') + field('reason', 'text', 'Tujuan') +
+        '<select class="up-in" data-up-ed="routine" data-i="' + i + '" data-f="cat" aria-label="Kategori">' +
+          ROUTINE_CATS.map(cat => '<option' + (row.cat === cat ? ' selected' : '') + '>' + cat + '</option>').join('') + '</select>' +
+        '<button type="button" class="icon-btn danger" data-up="row-del" data-i="' + i + '" aria-label="Hapus baris">' + icon('x') + '</button></div>';
+    }).join('') + '</div><button type="button" class="btn btn-quiet up-tool-btn up-add-row" data-up="row-add">+ Tambah Baris</button></section>';
+  }
+  return '<section class="up-card">' + head + '<div class="up-t-head up-r-head"><span></span><span>Jam</span><span>Aktivitas</span><span>Tujuan</span></div><div class="up-rows">' +
+    schedule.routine.map(row => {
+      const checked = !!checks[row.id], now = isRoutineNow(row.start, row.end);
+      return '<div class="up-r-row' + (now ? ' is-now' : '') + (checked ? ' done' : '') + '" data-cat="' + slug(row.cat) + '" data-rstart="' + esc(row.start) + '" data-rend="' + esc(row.end) + '">' +
+        '<button type="button" class="up-chk up-r-chk' + (checked ? ' on' : '') + '" data-up="rchk" data-rid="' + esc(row.id) + '" aria-pressed="' + checked + '" aria-label="Centang ' + esc(row.task) + '">' + icon('check') + '</button>' +
+        '<span class="up-r-time num">' + esc(row.start) + (row.end ? '–' + esc(row.end) : '') + '</span>' +
+        '<span class="up-r-task"><b>' + esc(row.task) + '</b>' + (now ? '<span class="up-now-badge">Sekarang</span>' : '') +
+          (row.link === 'journal' ? '<button type="button" class="up-inline-link" data-up="tab" data-uptab="journal">Buka →</button>' : '') + '</span>' +
+        '<span class="up-r-why muted">' + esc(row.reason) + '</span></div>';
+    }).join('') + '</div></section>';
+}
+
+// Satu kartu tabel generik: kolom, baris per hari. cells(d) -> array HTML sel setelah kolom hari.
+function tableCardHtml(title, cls, headings, cellsOf, extraHead = '') {
+  return '<section class="up-card"><div class="up-card-head"><strong>' + title + '</strong>' + extraHead + '</div>' +
+    '<div class="up-scroll"><div class="up-t ' + cls + '"><div class="up-t-head">' + headings.map(h => '<span>' + h + '</span>').join('') + '</div><div class="up-rows">' +
+    DAY_ORDER.map(d => '<div class="up-t-row' + (d === new Date().getDay() ? ' is-today' : '') + '">' + cellsOf(d).join('') + '</div>').join('') +
+    '</div></div></div></section>';
 }
 
 function renderScheduleBoard() {
   const board = $('#up-schedule-board');
   if (!board) return;
-  if (board.contains(document.activeElement) && document.activeElement.matches('input[type="text"]')) return;
+  if (board.contains(document.activeElement) && document.activeElement.matches('input, select')) return;
+  applyModeTheme();
 
-  const mode = uniData.settings.mode;
-  const isSchool = mode === 'school';
-  const dayIdx = new Date().getDay();
-  const routine = isSchool ? SCHOOL_ROUTINE : HOLIDAY_ROUTINE;
-  const rChecks = getEffectiveRoutineChecks(mode);
-  const wChecks = uniData.settings.weeklyChecks[mode] || {};
+  const { mode } = uniData.settings, isSchool = mode === 'school', editing = uiState.editMode;
+  const schedule = getSchedule(mode);
+  const checks = getEffectiveRoutineChecks(mode);
+  const weekly = uniData.settings.weeklyChecks[mode] || {};
   const notes = uniData.settings.sessionNotes[mode] || {};
-  const routineDone = routine.filter(r => rChecks[r.id]).length;
+  const todayIdx = new Date().getDay();
+  const dayName = d => (isSchool ? DAY_NAMES_SCHOOL : DAY_NAMES_HOLIDAY)[d];
+  const noteInput = d => '<input class="up-in up-note-in" type="text" data-up-slot-note="d' + d + '" maxlength="160" placeholder="Rincian materi ' + dayName(d) + '..." value="' + esc(notes['d' + d] || '') + '" aria-label="Rincian materi ' + dayName(d) + '">';
+  const toggle = (text, key) => text ? '<button type="button" class="up-sp up-toggle' + (weekly[key] ? ' on' : '') + '"' + (subtestOf(text) ? ' data-sub="' + subtestOf(text) + '"' : '') + ' data-up="wtog" data-key="' + key + '" aria-pressed="' + !!weekly[key] + '">' + esc(text) + '</button>' : '<span class="muted">—</span>';
+  const cell = (table, d, field, value) => editing ? editInput(table, 'data-d="' + d + '" data-f="' + field + '" aria-label="' + dayName(d) + ' ' + field + '"', value) : plainCell(value);
+  const toggleOrEdit = (table, d, field, value, key) => editing ? cell(table, d, field, value) : toggle(value, key);
 
-  $('#up-sched-title').textContent = isSchool
-    ? 'Road TO UGM — Rutinitas & Rotasi Mingguan'
-    : 'Schedule at Home — Holiday Edition';
+  let weeklyDone = 0;
+  DAY_ORDER.forEach(d => { if (weekly['d' + d + '_a']) weeklyDone++; if (weekly['d' + d + '_b']) weeklyDone++; });
+  const weeklyPill = '<span class="pill">' + weeklyDone + ' / 14 sesi</span>';
+
+  let sideHtml;
+  if (isSchool) {
+    sideHtml =
+      tableCardHtml('BimbelTime!', 'up-t-bimbel', ['Day', 'Beforenoon', 'Noon', 'Afternoon'],
+        d => [dayCell(dayName(d), d === todayIdx)].concat(BIMBEL_SLOTS.map(([key]) => '<div>' + cell('bimbel', d, key, schedule.bimbel?.[d]?.[key]) + '</div>'))) +
+      tableCardHtml('TableofDoing', 'up-t-doing', ['Day', 'Morning', 'Topic', 'Rincian Materi'],
+        d => [dayCell(dayName(d), d === todayIdx),
+          '<div>' + toggleOrEdit('doing', d, 'morning', schedule.doing?.[d]?.morning, 'd' + d + '_a') + '</div>',
+          '<div>' + toggleOrEdit('doing', d, 'topic', schedule.doing?.[d]?.topic, 'd' + d + '_b') + '</div>',
+          '<div>' + noteInput(d) + '</div>'], weeklyPill);
+  } else {
+    sideHtml = tableCardHtml('All-Day Rotation', 'up-t-rotation', ['Hari', '☀️ Sun (SNBT)', '🌙 Moon (Karir)', 'Rincian Materi'],
+      d => [dayCell(dayName(d), d === todayIdx),
+        '<div>' + toggleOrEdit('rotation', d, 'sun', schedule.rotation?.[d]?.sun, 'd' + d + '_a') + '</div>',
+        '<div>' + toggleOrEdit('rotation', d, 'moon', schedule.rotation?.[d]?.moon, 'd' + d + '_b') + '</div>',
+        '<div>' + noteInput(d) + '</div>'], weeklyPill);
+  }
+
+  $('#up-sched-title').textContent = isSchool ? 'Road TO UGM — Mode Sekolah' : 'Schedule at Home — Mode Rumah';
   $('#up-sched-sub').textContent = isSchool
-    ? 'Blok jam & rotasi tetap terkunci. Cukup ubah isi sesi belajar dan centang progres harianmu.'
-    : 'Mode liburan fokus 2 sesi Deep Work SNBT & Eksplorasi Karir malam. Ubah isi sesi sesuai kebutuhan.';
-
-  document.querySelectorAll('[data-up="mode"]').forEach(btn => {
+    ? 'Rutinitas harian + rotasi BimbelTime! & TableofDoing. Ketuk pill subtes untuk menandai sesi selesai.'
+    : 'Dua sesi Deep Work SNBT & Eksplorasi Karir malam. Ketuk pill Sun / Moon untuk menandai selesai.';
+  document.querySelectorAll('#tab-unipath [data-up="mode"]').forEach(btn => {
     const active = btn.dataset.mode === mode;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  const editBtn = $('#up-edit-btn');
+  editBtn.textContent = editing ? 'Selesai Edit' : 'Edit Jadwal';
+  editBtn.setAttribute('aria-pressed', editing ? 'true' : 'false');
+  $('#up-edit-tools').hidden = !editing;
 
-  // Kolom Kiri: Rutinitas Harian Tetap + Sorotan Blok Aktif
-  const routineHtml =
-    '<div class="up-board-card">' +
-      '<div class="up-card-subhead"><strong>Daily Routine</strong><span class="pill">' + routineDone + ' / ' + routine.length + ' hari ini</span></div>' +
-      '<ul class="up-routine-list">' + routine.map(row => {
-        const active = isRoutineNow(row.start, row.end);
-        const done = !!rChecks[row.id];
-        const timeStr = row.end ? row.start + ' – ' + row.end : row.start;
-        return '<li class="up-r-row' + (active ? ' is-now' : '') + (done ? ' done' : '') + '" data-rstart="' + row.start + '" data-rend="' + row.end + '">' +
-          '<button type="button" class="up-chk' + (done ? ' on' : '') + '" data-up="rchk" data-rid="' + row.id + '" aria-pressed="' + done + '" aria-label="Centang ' + esc(row.task) + '">' + icon('check') + '</button>' +
-          '<span class="up-r-time num">' + timeStr + (row.tag ? '<small>' + esc(row.tag) + '</small>' : '') + '</span>' +
-          '<div class="up-r-body"><b>' + esc(row.task) + '</b><span class="muted">' + esc(row.reason) + '</span></div>' +
-          (active ? '<span class="up-now-badge">Sekarang</span>' : '') +
-          (row.link === 'journal' ? '<button type="button" class="up-inline-link" data-up="tab" data-uptab="journal">Buka →</button>' : '') +
-        '</li>';
-      }).join('') + '</ul>' +
-    '</div>';
-
-  // Kolom Kanan: Tabel Rotasi Mingguan (terbuka di desktop, terlipat rapi di mobile)
-  const rotRowsHtml = DAY_ORDER.map(d => {
-    const isToday = d === dayIdx;
-    const rot = isSchool ? SCHOOL_ROTATION[d] : HOLIDAY_ROTATION[d];
-    const dName = isSchool ? DAY_NAMES_SCHOOL[d] : DAY_NAMES_HOLIDAY[d];
-    const noteVal = notes['d' + d] || '';
-    const c1 = !!wChecks['d' + d + '_a'];
-    const c2 = !!wChecks['d' + d + '_b'];
-
-    if (isSchool) {
-      return '<div class="up-rot-row' + (isToday ? ' is-today' : '') + '">' +
-        '<div class="up-rot-day"><b>' + dName + '</b>' + (isToday ? '<span class="up-today-dot">Hari Ini</span>' : '') +
-          (rot.bimbel ? '<small class="muted">Bimbel: ' + esc(rot.bimbel) + '</small>' : '') +
-        '</div>' +
-        '<div class="up-rot-slots">' +
-          '<label class="up-slot-chk' + (c1 ? ' done' : '') + '"><input type="checkbox" data-up-wchk="d' + d + '_a"' + (c1 ? ' checked' : '') + '><span>Morning: <b>' + esc(rot.morning) + '</b></span></label>' +
-          '<label class="up-slot-chk' + (c2 ? ' done' : '') + '"><input type="checkbox" data-up-wchk="d' + d + '_b"' + (c2 ? ' checked' : '') + '><span>Topic: <b>' + esc(rot.topic) + '</b></span></label>' +
-        '</div>' +
-        '<input type="text" class="up-slot-note" data-up-slot-note="d' + d + '" maxlength="160" placeholder="Isi sesi ' + dName + '..." value="' + esc(noteVal) + '">' +
-      '</div>';
-    }
-    return '<div class="up-rot-row' + (isToday ? ' is-today' : '') + '">' +
-      '<div class="up-rot-day"><b>' + dName + '</b>' + (isToday ? '<span class="up-today-dot">Hari Ini</span>' : '') + '</div>' +
-      '<div class="up-rot-slots">' +
-        '<label class="up-slot-chk' + (c1 ? ' done' : '') + '"><input type="checkbox" data-up-wchk="d' + d + '_a"' + (c1 ? ' checked' : '') + '><span>☀️ <b>' + esc(rot.sun) + '</b></span></label>' +
-        '<label class="up-slot-chk' + (c2 ? ' done' : '') + '"><input type="checkbox" data-up-wchk="d' + d + '_b"' + (c2 ? ' checked' : '') + '><span>🌙 <b>' + esc(rot.moon) + '</b></span></label>' +
-      '</div>' +
-      '<input type="text" class="up-slot-note" data-up-slot-note="d' + d + '" maxlength="160" placeholder="Isi sesi ' + dName + '..." value="' + esc(noteVal) + '">' +
-    '</div>';
-  }).join('');
-
-  let weeklyDone = 0;
-  DAY_ORDER.forEach(d => {
-    if (wChecks['d' + d + '_a']) weeklyDone++;
-    if (wChecks['d' + d + '_b']) weeklyDone++;
-  });
-
-  const existingDetails = board.querySelector('.up-rot-details');
-  const openAttr = existingDetails ? (existingDetails.open ? ' open' : '') : (window.innerWidth > 900 ? ' open' : '');
-
-  const rotHtml =
-    '<div class="up-board-card">' +
-      '<details class="up-rot-details"' + openAttr + '>' +
-        '<summary class="up-card-subhead" style="cursor:pointer">' +
-          '<strong>' + (isSchool ? 'TableofDoing & BimbelTime!' : 'Rotasi Mingguan (Sun & Moon)') + '</strong>' +
-          '<span class="pill">' + weeklyDone + ' / 14 sesi</span>' +
-        '</summary>' +
-        '<div class="up-rot-list">' + rotRowsHtml + '</div>' +
-      '</details>' +
-    '</div>';
-
-  board.innerHTML = '<div class="up-board-grid">' + routineHtml + rotHtml + '</div>';
+  board.innerHTML = '<div class="up-board-grid' + (editing ? ' is-edit' : '') + '">' + routineCardHtml(schedule, checks, editing) + '<div class="up-board-side">' + sideHtml + '</div></div>';
 }
 
-function updateLiveRoutineHighlight() {
-  document.querySelectorAll('#up-schedule-board .up-r-row').forEach(row => {
-    const active = isRoutineNow(row.dataset.rstart, row.dataset.rend);
-    row.classList.toggle('is-now', active);
-    let badge = row.querySelector('.up-now-badge');
+// Sorotan "Sekarang" pasif (tanpa timer/notifikasi): cek ulang tiap menit & saat tanggal berganti.
+function updateLiveHighlight() {
+  if (uiState.lastDay !== todayStr()) {
+    uiState.lastDay = todayStr();
+    renderTodayStrip();
+    renderScheduleBoard();
+    return;
+  }
+  document.querySelectorAll('#tab-unipath [data-rstart]').forEach(node => {
+    const active = isRoutineNow(node.dataset.rstart, node.dataset.rend);
+    node.classList.toggle('is-now', active);
+    const host = node.querySelector('.up-r-task');
+    if (!host) return;
+    let badge = host.querySelector('.up-now-badge');
     if (active && !badge) {
       badge = document.createElement('span');
       badge.className = 'up-now-badge';
       badge.textContent = 'Sekarang';
-      row.appendChild(badge);
-    } else if (!active && badge) {
-      badge.remove();
-    }
+      host.appendChild(badge);
+    } else if (!active && badge) badge.remove();
+  });
+}
+
+/* --- Mode Edit Jadwal --- */
+function setEditMode(on) {
+  uiState.editMode = on;
+  uiState.scheduleDraft = on ? { school: cloneJson(getSavedSchedule('school')), holiday: cloneJson(getSavedSchedule('holiday')) } : null;
+  renderTodayStrip();
+  renderScheduleBoard();
+}
+
+// Setiap ketikan langsung masuk draft & menyinkronkan Briefing Hari Ini (tanpa render ulang papan agar fokus tidak hilang).
+function applyScheduleEdit(input) {
+  const schedule = uiState.scheduleDraft?.[uniData.settings.mode];
+  if (!schedule) return;
+  const { upEd: table, f: field, i, d } = input.dataset;
+  if (table === 'routine') schedule.routine[+i][field] = input.value;
+  else { schedule[table][d] = schedule[table][d] || {}; schedule[table][d][field] = input.value; }
+  renderTodayStrip();
+}
+
+function saveScheduleDraft() {
+  const mode = uniData.settings.mode, next = normalizeSettings(uniData.settings);
+  next.schedule[mode] = sanitizeSchedule(cloneJson(uiState.scheduleDraft[mode]), mode);
+  return saveSettings(next).then(() => { toast('Jadwal ' + MODE_LABEL[mode] + ' disimpan'); setEditMode(false); });
+}
+
+function resetScheduleToDefault() {
+  const mode = uniData.settings.mode, next = normalizeSettings(uniData.settings);
+  next.schedule[mode] = null;
+  return saveSettings(next).then(() => {
+    uiState.scheduleDraft[mode] = cloneJson(DEFAULT_SCHEDULE[mode]);
+    toast('Jadwal ' + MODE_LABEL[mode] + ' dikembalikan ke template bawaan');
+    renderTodayStrip();
+    renderScheduleBoard();
   });
 }
 
@@ -533,7 +622,6 @@ function resetWeek() {
   const nextSettings = normalizeSettings(uniData.settings);
   nextSettings.weeklyChecks[mode] = {};
   nextSettings.routineChecks[mode] = {};
-  nextSettings.microChecks = [false, false, false];
   nextSettings.weekStart = currentWeekStart();
   nextSettings.checkDate = today;
 
@@ -550,7 +638,7 @@ function renderWeeks() {
   $('#up-weeks-list').innerHTML = list.length
     ? list.map(w =>
       '<li class="up-item"><div><b>' + esc(formatDateId(w.weekStart)) + ' – ' + esc(formatDateId(w.weekEnd)) + '</b> ' +
-      '<span class="pill">' + (w.mode === 'holiday' ? 'Liburan' : 'Sekolah') + '</span>' +
+      '<span class="pill">' + MODE_LABEL[w.mode === 'holiday' ? 'holiday' : 'school'] + '</span>' +
       '<div class="muted">Sesi: <b>' + (w.weeklyDone || 0) + '/' + (w.weeklyTotal || 14) + '</b> • Soal: <b>' + (w.studySolved || 0) +
       '</b> • Error Mastered: <b>' + (w.masteredErrors || 0) + '</b>' + (w.tryoutAvg ? ' • Avg TO: <b>' + w.tryoutAvg + '</b>' : '') + '</div></div>' +
       '<div class="up-act">' + deleteButton('unipath_weeks', w.id) + '</div></li>').join('')
@@ -561,68 +649,65 @@ function renderWeeks() {
    BLOK 3 — Kurikulum & Tracker Bab 7 Subtes (Multi-Baris Polos)
    ========================================================================== */
 function renderCurriculum() {
-  const total = uniData.curriculum.length;
-  const mastered = uniData.curriculum.filter(c => c.status === 'Kuasai').length;
-  $('#up-cur-prog').textContent = mastered + ' / ' + total + ' dikuasai';
-  $('#up-cur-sub-label').textContent = uiState.activeCurSub;
+  const all = uniData.curriculum, active = uiState.activeCurSub, today = todayStr();
+  $('#up-cur-prog').textContent = all.filter(c => c.status === 'Kuasai').length + ' / ' + all.length + ' dikuasai';
 
-  $('#up-cur-tabs').innerHTML = SUBTESTS.map(s => {
-    const items = uniData.curriculum.filter(c => c.sub === s.code);
-    const left = items.filter(c => c.status !== 'Kuasai').length;
-    const on = s.code === uiState.activeCurSub;
-    return '<button type="button" class="up-pill-tab' + (on ? ' active' : '') + '" data-up="cur-sub" data-sub="' + s.code + '">' +
-      s.code + ' <span class="up-cnt">' + left + '</span></button>';
+  $('#up-cur-cards').innerHTML = SUBTESTS.map(sub => {
+    const items = all.filter(c => c.sub === sub.code), mastered = items.filter(c => c.status === 'Kuasai').length;
+    const percent = items.length ? Math.round(mastered / items.length * 100) : 0;
+    return '<button type="button" class="up-sub-card' + (active === sub.code ? ' active' : '') + '" data-sub="' + sub.code + '" data-up="cur-sub" aria-pressed="' + (active === sub.code) + '">' +
+      '<span class="up-sc-code">' + sub.code + '</span><span class="up-sc-name">' + esc(sub.short) + '</span>' +
+      '<span class="up-sc-count num">' + mastered + '/' + items.length + '</span><span class="up-sc-bar"><i style="width:' + percent + '%"></i></span></button>';
   }).join('');
 
-  const today = todayStr();
-  const list = uniData.curriculum.filter(c => c.sub === uiState.activeCurSub);
+  const list = (active === 'ALL' ? all : all.filter(c => c.sub === active))
+    .slice().sort((a, b) => SUBTEST_CODES.indexOf(a.sub) - SUBTEST_CODES.indexOf(b.sub));
+  const addButton = '<button type="button" class="up-chip-btn" data-up="cur-form-open">+ Tambah Bab</button>';
   $('#up-cur-list').innerHTML = list.length ? list.map(item => {
     const isDue = item.status === 'Review' && DATE_RE.test(item.nextReviewDate || '') && item.nextReviewDate <= today;
-    const revBadge = item.status === 'Review' && item.nextReviewDate
-      ? '<span class="pill ' + (isDue ? 'bad' : '') + '">' + (isDue ? 'Review Sekarang' : 'Rev ' + formatDateId(item.nextReviewDate)) + '</span>'
-      : '';
+    const reviewBadge = item.status === 'Review' && item.nextReviewDate
+      ? '<span class="pill ' + (isDue ? 'bad' : '') + '">' + (isDue ? 'Review Sekarang' : 'Rev ' + formatDateId(item.nextReviewDate)) + '</span>' : '';
     return '<li class="up-item up-cur-item' + (item.status === 'Kuasai' ? ' done' : '') + '">' +
-      '<div class="up-cur-main"><b>' + esc(item.title) + '</b>' + revBadge + '</div>' +
+      '<div class="up-cur-main"><span class="up-sp" data-sub="' + item.sub + '">' + item.sub + '</span><b>' + esc(item.title) + '</b>' + reviewBadge + '</div>' +
       '<div class="up-act">' +
         (isDue ? '<button type="button" class="up-mini-act" data-up="cur-rev" data-id="' + esc(item.id) + '" data-op="next">Mantap</button>' : '') +
         '<select class="up-inline-sel st-cur-' + slug(item.status) + '" data-up-cur-status="' + esc(item.id) + '" aria-label="Status materi">' +
-          CUR_STATUSES.map(st => '<option value="' + st + '"' + (item.status === st ? ' selected' : '') + '>' + st + '</option>').join('') +
-        '</select>' +
+          CUR_STATUSES.map(st => '<option value="' + st + '"' + (item.status === st ? ' selected' : '') + '>' + st + '</option>').join('') + '</select>' +
         '<button type="button" class="icon-btn danger" data-up="cur-del" data-id="' + esc(item.id) + '" aria-label="Hapus">' + icon('x') + '</button>' +
       '</div></li>';
-  }).join('') : '<li class="empty">Belum ada bab untuk <b>' + uiState.activeCurSub + '</b>. Tempel daftar bab (1 baris = 1 materi) di atas.</li>';
+  }).join('') : '<li class="empty">' + (all.length ? 'Belum ada bab untuk <b>' + active + '</b>. ' : 'Kurikulum masih kosong. ') + addButton + '</li>';
 }
 
 function submitCurriculumBulk() {
-  const raw = ($('#up-cur-bulk-text').value || '');
-  const lines = raw.split(/\r?\n/)
+  const lines = ($('#up-cur-bulk-text').value || '').split(/\r?\n/)
     .map(l => l.replace(/^\s*(?:[-*•]+|\d+[.)])\s*/, '').trim())
     .filter(Boolean);
   if (!lines.length) return toast('Masukkan minimal 1 nama bab.', 'error');
 
-  const sub = uiState.activeCurSub;
+  const sub = $('#up-cur-add-sub').value;
   const existing = new Set(uniData.curriculum.filter(c => c.sub === sub).map(c => c.title.toLowerCase()));
   const added = [];
   lines.forEach((title, i) => {
     const key = title.toLowerCase();
-    if (!existing.has(key)) {
-      existing.add(key);
-      added.push({
-        id: 'c_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
-        sub,
-        title: title.slice(0, 120),
-        status: 'Belum',
-        nextReviewDate: ''
-      });
-    }
+    if (existing.has(key)) return;
+    existing.add(key);
+    added.push({ id: 'c_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5), sub, title: title.slice(0, 120), status: 'Belum', nextReviewDate: '' });
   });
   if (!added.length) return toast('Semua bab tersebut sudah ada di ' + sub + '.');
-  const next = uniData.curriculum.concat(added);
-  return saveCurriculum(next).then(() => {
+  return saveCurriculum(uniData.curriculum.concat(added)).then(() => {
     $('#up-cur-bulk-text').value = '';
     toast(added.length + ' bab ditambahkan ke ' + sub + '!');
   });
 }
+
+// Drawer collapsible (form Tambah Bab / Catat Error)
+function setDrawer(formId, buttonId, open) {
+  const form = $('#' + formId), button = $('#' + buttonId);
+  form.hidden = !open;
+  button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) form.querySelector('textarea, input:not([type="date"])')?.focus();
+}
+const toggleDrawer = (formId, buttonId) => setDrawer(formId, buttonId, $('#' + formId).hidden);
 
 /* ==========================================================================
    BLOK 4 — Error Log Journey (PRACTICE & TRYOUT) + Spaced Repetition
@@ -664,7 +749,7 @@ function renderErrors() {
     return '<li class="up-err-row' + (isDue ? ' is-due' : '') + (err.status === 'Mastered' ? ' is-mastered' : '') + '">' +
       '<div class="up-err-main">' +
         '<div class="up-err-meta">' +
-          '<span class="up-sub-pill">' + esc(err.subtest || 'PU') + '</span>' +
+          '<span class="up-sp" data-sub="' + esc(err.subtest || 'PU') + '">' + esc(err.subtest || 'PU') + '</span>' +
           '<span class="up-kind-pill ' + esc(err.kind || 'practice') + '">' + (err.kind === 'tryout' ? 'Try Out' : 'Practice') + '</span>' +
           (err.when ? '<span class="muted up-err-date">' + formatDateId(err.when) + '</span>' : '') +
           (revText ? '<span class="up-rev-tag' + (isDue ? ' due' : '') + '">' + revText + '</span>' : '') +
@@ -687,7 +772,7 @@ function renderErrors() {
         deleteButton('unipath_errors', err.id) +
       '</div>' +
     '</li>';
-  }).join('') : '<li class="empty">' + (uiState.errDueOnly ? 'Tidak ada error yang jatuh tempo hari ini!' : 'Belum ada catatan error pada filter ini.') + '</li>';
+  }).join('') : '<li class="empty">' + (uiState.errDueOnly ? 'Tidak ada error yang jatuh tempo hari ini!' : 'Belum ada catatan error pada filter ini. <button type="button" class="up-chip-btn" data-up="err-form-open">+ Catat Error</button>') + '</li>';
 }
 
 function submitErrorLog() {
@@ -757,7 +842,7 @@ function renderSubtestRadar(config, tryouts) {
     }
     const pct = s.avg !== null ? Math.min(100, Math.round((s.avg / Math.max(target, 1000)) * 100)) : 0;
     const gap = s.avg !== null ? s.avg - target : null;
-    return '<div class="up-radar-card ' + cls + '">' +
+    return '<div class="up-radar-card ' + cls + '" data-sub="' + s.code + '">' +
       '<div class="up-rc-head"><strong>' + s.code + '</strong><span class="up-rc-badge ' + cls + '">' + label + '</span></div>' +
       '<div class="muted up-rc-name">' + esc(s.name) + '</div>' +
       '<div class="up-rc-score num">' + (s.avg !== null ? s.avg : '–') +
@@ -1186,6 +1271,7 @@ export function initUniPath() {
   $('#up-log-target').addEventListener('input', updateDebtPreview);
   $('#up-log-done').addEventListener('input', updateDebtPreview);
   $('#up-seed-docs').addEventListener('click', seedStandardChecklist);
+  applyModeTheme();
   ['#up-log-date', '#up-to-date', '#up-j-date', '#up-err-when'].forEach(selector => { $(selector).value = todayStr(); });
 
   // Delegasi klik tunggal di #tab-unipath
@@ -1202,20 +1288,12 @@ export function initUniPath() {
     } else if (action === 'mode') {
       const next = normalizeSettings(uniData.settings);
       next.mode = el.dataset.mode === 'holiday' ? 'holiday' : 'school';
-      saveSettings(next).then(() => toast(next.mode === 'holiday' ? 'Beralih ke Mode Liburan' : 'Beralih ke Mode Sekolah'));
+      saveSettings(next).then(() => toast('Mode ' + MODE_LABEL[next.mode] + ' aktif'));
     } else if (action === 'rchk') {
       const next = normalizeSettings(uniData.settings);
       const curChecks = getEffectiveRoutineChecks(next.mode);
       curChecks[el.dataset.rid] = !curChecks[el.dataset.rid];
       next.routineChecks[next.mode] = curChecks;
-      next.checkDate = todayStr();
-      saveSettings(next);
-    } else if (action === 'micro') {
-      const next = normalizeSettings(uniData.settings);
-      const micros = getEffectiveMicroChecks();
-      const idx = +el.dataset.idx;
-      micros[idx] = !micros[idx];
-      next.microChecks = micros;
       next.checkDate = todayStr();
       saveSettings(next);
     } else if (action === 'pick-topic') {
@@ -1225,6 +1303,34 @@ export function initUniPath() {
       saveSettings(next).then(() => toast('Fokus hari ini diatur: ' + el.dataset.topic));
     } else if (action === 'reset-week') {
       resetWeek();
+    } else if (action === 'edit-toggle') {
+      if (uiState.editMode) toast('Mode Edit ditutup. Perubahan yang belum disimpan dibuang.');
+      setEditMode(!uiState.editMode);
+    } else if (action === 'sched-save') {
+      saveScheduleDraft();
+    } else if (action === 'sched-default') {
+      resetScheduleToDefault();
+    } else if (action === 'row-add') {
+      uiState.scheduleDraft[uniData.settings.mode].routine.push({ id: 'r' + Date.now().toString(36), start: '08:00', end: '09:00', task: 'Aktivitas baru', reason: '', cat: 'Rutinitas' });
+      renderTodayStrip();
+      renderScheduleBoard();
+    } else if (action === 'row-del') {
+      uiState.scheduleDraft[uniData.settings.mode].routine.splice(+el.dataset.i, 1);
+      renderTodayStrip();
+      renderScheduleBoard();
+    } else if (action === 'wtog') {
+      const next = normalizeSettings(uniData.settings), checks = next.weeklyChecks[next.mode];
+      checks[el.dataset.key] = !checks[el.dataset.key];
+      saveSettings(next);
+    } else if (action === 'cur-form-toggle') {
+      toggleDrawer('up-cur-bulk-form', 'up-cur-add-toggle');
+    } else if (action === 'cur-form-open') {
+      if (uiState.activeCurSub !== 'ALL') $('#up-cur-add-sub').value = uiState.activeCurSub;
+      setDrawer('up-cur-bulk-form', 'up-cur-add-toggle', true);
+    } else if (action === 'err-form-toggle') {
+      toggleDrawer('up-err-form', 'up-err-add-toggle');
+    } else if (action === 'err-form-open') {
+      setDrawer('up-err-form', 'up-err-add-toggle', true);
     } else if (action === 'jump-due') {
       setActivePane('hub');
       const due = getDueItems();
@@ -1238,7 +1344,7 @@ export function initUniPath() {
         $('#up-curriculum-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     } else if (action === 'cur-sub') {
-      uiState.activeCurSub = el.dataset.sub;
+      uiState.activeCurSub = uiState.activeCurSub === el.dataset.sub ? 'ALL' : el.dataset.sub;
       renderCurriculum();
     } else if (action === 'cur-del') {
       const next = uniData.curriculum.filter(c => c.id !== id);
@@ -1293,10 +1399,6 @@ export function initUniPath() {
       const next = normalizeSettings(uniData.settings);
       next.sessionNotes[next.mode][t.dataset.upSlotNote] = t.value.trim();
       saveSettings(next);
-    } else if (t.matches('[data-up-wchk]')) {
-      const next = normalizeSettings(uniData.settings);
-      next.weeklyChecks[next.mode][t.dataset.upWchk] = t.checked;
-      saveSettings(next);
     } else if (t.matches('[data-up-cur-status]')) {
       const id = t.dataset.upCurStatus;
       const status = t.value;
@@ -1316,6 +1418,9 @@ export function initUniPath() {
     }
   });
 
+  // Mode Edit Jadwal: setiap ketikan masuk draft & menyinkronkan Briefing Hari Ini secara real-time
+  section.addEventListener('input', e => { if (e.target.matches('[data-up-ed]')) applyScheduleEdit(e.target); });
+
   // Simpan inline note saat menekan Enter lalu lepas fokus
   section.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.matches('[data-up-slot-note]')) {
@@ -1329,7 +1434,7 @@ export function initUniPath() {
   bindNoteEditorEvents();
 
   clearInterval(liveTimer);
-  liveTimer = setInterval(updateLiveRoutineHighlight, 60000);
+  liveTimer = setInterval(updateLiveHighlight, 60000);
 }
 
 export function startUniPath() {

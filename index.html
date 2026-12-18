@@ -553,109 +553,93 @@
         <button type="button" role="tab" data-up="tab" data-uptab="journal">🌙 Jurnal Evaluasi</button>
       </div>
 
-      <!-- Strip Jadwal Hari Ini (Selalu tampil di bawah tombol sub-tab) -->
-      <div class="panel up-today-strip" id="up-today-strip"></div>
+      <!-- Strip Briefing Hari Ini (selalu tampil di bawah tombol sub-tab) -->
+      <div class="up-today-strip" id="up-today-strip"></div>
 
       <!-- TAB 1: STUDY HUB -->
       <div id="up-p-hub" role="tabpanel">
-        <!-- Rutinitas Harian Tetap & Rotasi Mingguan (Dual-Mode Notion Anchor) -->
+        <!-- Dual-Mode Schedule Board (Sekolah / Rumah) — 100% editable -->
         <div class="panel up-sec-gap" id="up-schedule-panel">
           <div class="list-head up-sched-head">
             <div>
               <h2 id="up-sched-title">Road TO UGM — Rutinitas & Rotasi Mingguan</h2>
-              <p class="muted" id="up-sched-sub">Blok jam & rotasi tetap terkunci. Cukup ubah isi sesi belajar dan centang progres harianmu.</p>
+              <p class="muted" id="up-sched-sub"></p>
             </div>
             <div class="up-mode-bar">
               <div class="up-seg" role="group" aria-label="Mode Jadwal">
                 <button type="button" data-up="mode" data-mode="school">Sekolah</button>
-                <button type="button" data-up="mode" data-mode="holiday">Liburan</button>
+                <button type="button" data-up="mode" data-mode="holiday">Rumah</button>
               </div>
-              <button type="button" class="btn btn-quiet up-reset-btn" data-up="reset-week" data-reset="week" title="Arsipkan pekan ini lalu bersihkan centang mingguan">Reset Pekan</button>
+              <button type="button" class="btn btn-quiet up-tool-btn" id="up-edit-btn" data-up="edit-toggle" aria-pressed="false">Edit Jadwal</button>
+              <button type="button" class="btn btn-quiet up-tool-btn" data-up="reset-week" data-reset="week" title="Arsipkan pekan ini lalu bersihkan centang mingguan">Reset Pekan</button>
             </div>
+          </div>
+          <div class="up-edit-tools" id="up-edit-tools" hidden>
+            <span class="muted">Mode Edit aktif — ubah sel langsung, lalu simpan.</span>
+            <button type="button" class="btn up-tool-btn" data-up="sched-save">Simpan Jadwal</button>
+            <button type="button" class="btn btn-quiet up-tool-btn" data-up="sched-default">Reset Default</button>
           </div>
           <div id="up-schedule-board"></div>
         </div>
 
-        <!-- Kurikulum & Tracker Bab 7 Subtes (Multi-Baris Polos + Auto-Feed) -->
+        <!-- Kurikulum 7 Subtes (kartu pastel + daftar bab) -->
         <div class="panel up-sec-gap" id="up-curriculum-wrap">
           <div class="list-head">
             <div>
               <h2>Kurikulum & Tracker Bab (7 Subtes)</h2>
-              <p class="muted">Daftar bab berstatus Belum / Sedang otomatis disarankan ke Strip Hari Ini sesuai jadwal subtes.</p>
+              <p class="muted">Klik kartu subtes untuk memfilter bab. Bab Belum / Sedang otomatis disarankan di Briefing Hari Ini.</p>
             </div>
-            <span class="pill" id="up-cur-prog">0 / 0 dikuasai</span>
+            <div class="up-head-acts">
+              <span class="pill" id="up-cur-prog">0 / 0 dikuasai</span>
+              <button type="button" class="btn btn-quiet up-tool-btn" id="up-cur-add-toggle" data-up="cur-form-toggle" aria-expanded="false">+ Tambah Bab</button>
+            </div>
           </div>
-          <div class="up-pill-row" id="up-cur-tabs" role="group" aria-label="Pilih Subtes"></div>
-          <form class="up-cur-form" id="up-cur-bulk-form">
-            <div class="field">
-              <label for="up-cur-bulk-text">Tambah Materi <span id="up-cur-sub-label">PU</span> (1 baris = 1 bab, bebas tempel banyak baris sekaligus)</label>
+          <div class="up-sub-cards" id="up-cur-cards" role="group" aria-label="Pilih Subtes"></div>
+          <form class="up-cur-form" id="up-cur-bulk-form" hidden>
+            <div class="field"><label for="up-cur-add-sub">Subtes</label>
+              <select id="up-cur-add-sub"><option>PU</option><option>PPU</option><option>PBM</option><option>PK</option><option>LBI</option><option>LBE</option><option>PM</option></select>
+            </div>
+            <div class="field"><label for="up-cur-bulk-text">Daftar bab (1 baris = 1 bab, bebas tempel banyak baris)</label>
               <textarea id="up-cur-bulk-text" rows="3" placeholder="Contoh:&#10;Penalaran Induktif&#10;Silogisme & Negasi&#10;Pola Bilangan"></textarea>
             </div>
-            <button type="button" class="btn" data-submit>+ Tambah ke Kurikulum</button>
+            <button type="button" class="btn" data-submit>Simpan Bab</button>
           </form>
           <ul class="up-list up-cur-list" id="up-cur-list"></ul>
         </div>
 
-        <!-- Error Log Journey (PRACTICE & TRYOUT) + Spaced Repetition -->
+        <!-- Error Log Journey (data-first) + Spaced Repetition -->
         <div class="panel up-sec-gap" id="up-error-section">
           <div class="list-head">
             <div>
               <h2>Error Log Journey</h2>
-              <p class="muted">Catat soal salah dari latihan & tryout. Jadwal review otomatis +3 hari → +7 hari → Mastered.</p>
+              <p class="muted">Review otomatis +3 hari → +7 hari → Mastered.</p>
             </div>
-            <div class="up-err-badges" id="up-err-summary"></div>
+            <div class="up-head-acts">
+              <div class="up-err-badges" id="up-err-summary"></div>
+              <button type="button" class="btn btn-quiet up-tool-btn" id="up-err-add-toggle" data-up="err-form-toggle" aria-expanded="false">+ Catat Error</button>
+            </div>
           </div>
+          <div class="up-err-toolbar" id="up-err-filters"></div>
 
-          <form class="form-grid up-err-form" id="up-err-form">
-            <div class="field">
-              <label for="up-err-kind">Sumber</label>
-              <select id="up-err-kind">
-                <option value="practice">Practice</option>
-                <option value="tryout">Try Out</option>
-              </select>
+          <form class="up-err-form" id="up-err-form" hidden>
+            <div class="up-err-r1">
+              <div class="field"><label for="up-err-kind">Sumber</label>
+                <select id="up-err-kind"><option value="practice">Practice</option><option value="tryout">Try Out</option></select></div>
+              <div class="field"><label for="up-err-sub">SubTest</label>
+                <select id="up-err-sub"><option value="PU">PU</option><option value="PPU">PPU</option><option value="PBM">PBM</option><option value="PK">PK</option><option value="LBI">LBI</option><option value="LBE">LBE</option><option value="PM">PM</option></select></div>
+              <div class="field"><label for="up-err-type">TypeofError</label>
+                <select id="up-err-type"><option value="Conceptual">Conceptual</option><option value="Reading">Reading</option><option value="Careless">Careless</option><option value="Time">Time</option><option value="Strategy">Strategy</option></select></div>
+              <div class="field"><label for="up-err-when">WhenYah?</label><input id="up-err-when" type="date" required></div>
+              <div class="field"><label for="up-err-status">Status</label>
+                <select id="up-err-status"><option value="Not Understood">Not Understood</option><option value="Understand but Unstable">Understand but Unstable</option><option value="Mastered">Mastered</option></select></div>
             </div>
-            <div class="field">
-              <label for="up-err-sub">SubTest</label>
-              <select id="up-err-sub">
-                <option value="PU">PU</option>
-                <option value="PPU">PPU</option>
-                <option value="PBM">PBM</option>
-                <option value="PK">PK</option>
-                <option value="LBI">LBI</option>
-                <option value="LBE">LBE</option>
-                <option value="PM">PM</option>
-              </select>
+            <div class="up-err-r2">
+              <div class="field"><label for="up-err-note">Keterangan Salah</label>
+                <input id="up-err-note" type="text" maxlength="240" placeholder="Salah tanda negatif di pertidaksamaan kuadrat / salah tafsir paragraf 2..." required></div>
+              <button type="button" class="btn" data-submit>Simpan</button>
             </div>
-            <div class="field">
-              <label for="up-err-type">TypeofError</label>
-              <select id="up-err-type">
-                <option value="Conceptual">Conceptual</option>
-                <option value="Reading">Reading</option>
-                <option value="Careless">Careless</option>
-                <option value="Time">Time</option>
-                <option value="Strategy">Strategy</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="up-err-when">WhenYah?</label>
-              <input id="up-err-when" type="date" required>
-            </div>
-            <div class="field">
-              <label for="up-err-status">Status</label>
-              <select id="up-err-status">
-                <option value="Not Understood">Not Understood</option>
-                <option value="Understand but Unstable">Understand but Unstable</option>
-                <option value="Mastered">Mastered</option>
-              </select>
-            </div>
-            <div class="field wide">
-              <label for="up-err-note">Keterangan Salah</label>
-              <input id="up-err-note" type="text" maxlength="240" placeholder="Salah tanda negatif di pertidaksamaan kuadrat / salah tafsir paragraf 2..." required>
-            </div>
-            <button type="button" class="btn" data-submit>+ Catat Error</button>
           </form>
 
-          <div class="up-err-toolbar" id="up-err-filters"></div>
           <ul class="up-err-list" id="up-err-list"></ul>
         </div>
 

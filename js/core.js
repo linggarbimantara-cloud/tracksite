@@ -132,36 +132,16 @@ export function bindForm(selector, handler) {
   $('[data-submit]', form).addEventListener('click', handler);
 }
 
-/* ---------- Toast Bawaan (#toast) + Dukungan Tombol Undo ---------- */
+/* ---------- Toast Bawaan (#toast) ---------- */
 let toastTimer;
-let lastToastMsg = '';
-let lastToastTime = 0;
 
-export function toast(message, kindOrOpts) {
+export function toast(message, kind) {
   const el = $('#toast');
   if (!el) return;
-  const opts = typeof kindOrOpts === 'object' && kindOrOpts !== null
-    ? kindOrOpts
-    : { kind: kindOrOpts };
-  const isErr = opts.kind === 'error';
-  const withUndo = Boolean(opts.undo && !isErr);
-
-  if (!isErr && !withUndo) {
-    lastToastMsg = message;
-    lastToastTime = Date.now();
-  }
-
-  if (withUndo) {
-    el.innerHTML = '<span>' + esc(message) + '</span><button type="button" class="toast-undo" id="ts-toast-undo">Undo</button>';
-    const undoBtn = $('#ts-toast-undo', el);
-    if (undoBtn) undoBtn.addEventListener('click', () => undoAction(), { once: true });
-  } else {
-    el.textContent = message;
-  }
-
-  el.className = 'toast show' + (isErr ? ' error' : '') + (withUndo ? ' has-undo' : '');
+  el.textContent = message;
+  el.className = 'toast show' + (kind === 'error' ? ' error' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show', 'has-undo'), withUndo ? 4200 : 2800);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
 /* ---------- DB Bridge & Real-Time Undo/Redo Engine (0 Reload) ---------- */
@@ -173,7 +153,8 @@ let activeGroup = null;
 let groupTimer = null;
 let isReplaying = false;
 
-function flushGroup(showUndoToast = true) {
+// Menutup grup perubahan ke undo stack — selalu senyap (tanpa toast).
+function flushGroup() {
   clearTimeout(groupTimer);
   groupTimer = null;
   if (!activeGroup || !activeGroup.length) return;
@@ -181,13 +162,6 @@ function flushGroup(showUndoToast = true) {
   if (undoStack.length > MAX_HISTORY) undoStack.shift();
   redoStack = [];
   activeGroup = null;
-
-  if (showUndoToast) {
-    const msg = (Date.now() - lastToastTime < 1200 && lastToastMsg)
-      ? lastToastMsg
-      : 'Perubahan tersimpan';
-    toast(msg, { undo: true });
-  }
 }
 
 function recordOp(op) {
@@ -195,7 +169,7 @@ function recordOp(op) {
   if (!activeGroup) activeGroup = [];
   activeGroup.push(op);
   clearTimeout(groupTimer);
-  groupTimer = setTimeout(() => flushGroup(true), GROUP_WINDOW_MS);
+  groupTimer = setTimeout(flushGroup, GROUP_WINDOW_MS);
 }
 
 export function clearHistory() {
@@ -284,7 +258,7 @@ export async function deleteDoc(docRef) {
 
 export async function undoAction() {
   if (isReplaying) return;
-  flushGroup(false);
+  flushGroup();
   if (!undoStack.length) {
     toast('Tidak ada langkah untuk di-undo');
     return;
@@ -298,7 +272,7 @@ export async function undoAction() {
       else await _deleteDoc(op.ref);
     }
     redoStack.push(group);
-    toast('Langkah dibatalkan (Undo)');
+    toast('Undo berhasil');
   } catch (err) {
     undoStack.push(group);
     console.error('Undo error:', err);
@@ -310,7 +284,7 @@ export async function undoAction() {
 
 export async function redoAction() {
   if (isReplaying) return;
-  flushGroup(false);
+  flushGroup();
   if (!redoStack.length) {
     toast('Tidak ada langkah untuk di-redo');
     return;
@@ -324,7 +298,7 @@ export async function redoAction() {
       else await _deleteDoc(op.ref);
     }
     undoStack.push(group);
-    toast('Langkah diulangi (Redo)');
+    toast('Redo berhasil');
   } catch (err) {
     redoStack.push(group);
     console.error('Redo error:', err);
@@ -493,7 +467,7 @@ export function initCoreAuth(onLogin) {
   };
 
   const isConfirmTrigger = (btn) => {
-    if (!btn || btn.id === 'btn-logout' || btn.id === 'ts-toast-undo') return false;
+    if (!btn || btn.id === 'btn-logout') return false;
     if (btn.closest('#login-overlay, #app-sidebar, #cmd-modal, #toast, .modal-head, .modal-header')) return false;
     if (btn.matches('[data-close], .close, .modal-close, [aria-pressed], [data-tab], [data-pane], [data-ftab], .side-tool')) return false;
     if (btn.matches('[data-del], [data-delete], [data-remove], [data-reset], [data-clear], [data-action="delete"], [data-action="del"], [data-action="remove"], [data-action="reset"], [data-action="clear"], .del, .delete, .btn-del, .btn-delete, .remove, .danger, .btn-danger')) return true;
