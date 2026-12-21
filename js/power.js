@@ -1,7 +1,7 @@
 /* ==========================================================================
    power.js — Quick Command (Ctrl + K) & Export Backup (JSON / CSV)
    ========================================================================== */
-import { $, esc, icon, todayStr, money, sortByDate, setTab, getStore, toggleTheme, logoutMaster, toast } from './core.js';
+import { $, esc, icon, todayStr, money, sortByDate, setTab, getStore, toggleTheme, logoutMaster, toast, db, collection, doc, getDoc, getDocs } from './core.js';
 
 let results = [];
 let selectedIdx = 0;
@@ -19,14 +19,53 @@ function triggerDownload(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportFullJson() {
+// Cakupan backup penuh. Koleksi/dokumen yang belum pernah dibuat dilewati dengan aman (tidak menggagalkan backup).
+const BACKUP_COLLECTIONS = ['finance', 'tasks', 'goals', 'runs', 'unipath', 'unipath_journal', 'unipath_errors', 'unipath_weeks'];
+const BACKUP_DOCS = [
+  ['unipath_notes', 'canvas'],
+  ['settings', 'finance'], ['settings', 'runs'], ['settings', 'unipath'],
+  ['settings', 'unipath_curriculum'], ['settings', 'unipath_prodi']
+];
+
+async function collectFirestoreBackup() {
+  const collections = {}, documents = {}, skipped = [];
+  await Promise.all(BACKUP_COLLECTIONS.map(async name => {
+    try {
+      const snap = await getDocs(collection(db, name));
+      collections[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (err) {
+      console.warn('Backup: koleksi ' + name + ' dilewati.', err);
+      skipped.push(name);
+    }
+  }));
+  await Promise.all(BACKUP_DOCS.map(async ([col, id]) => {
+    try {
+      const snap = await getDoc(doc(db, col, id));
+      if (snap.exists()) documents[col + '/' + id] = snap.data(); // dokumen yang belum ada tidak dianggap error
+    } catch (err) {
+      console.warn('Backup: dokumen ' + col + '/' + id + ' dilewati.', err);
+      skipped.push(col + '/' + id);
+    }
+  }));
+  return { collections, documents, skipped };
+}
+
+// Nama file: tracksite-backup-YYYY-MM-DD.json (diabaikan Git lewat .gitignore)
+export async function exportFullJson() {
+  toast('Menyiapkan backup lengkap...');
+  const firestore = await collectFirestoreBackup();
   const payload = {
     app: 'TrackSite',
+    version: 2,
     exportedAt: new Date().toISOString(),
-    data: getStore()
+    data: getStore(),                    // format lama tetap ada (kompatibel)
+    firestore: { collections: firestore.collections, documents: firestore.documents },
+    skipped: firestore.skipped           // item yang gagal dibaca (kosong bila semuanya sukses)
   };
   triggerDownload('tracksite-backup-' + todayStr() + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-  toast('Full backup (.json) berhasil diunduh!');
+  toast(firestore.skipped.length
+    ? 'Backup (.json) diunduh, ' + firestore.skipped.length + ' item dilewati (cek console).'
+    : 'Full backup (.json) berhasil diunduh!', firestore.skipped.length ? 'error' : undefined);
 }
 
 function csvCell(v) {

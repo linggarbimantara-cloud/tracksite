@@ -1,0 +1,22 @@
+# ---- Backup data pribadi TrackSite (jangan pernah ter-commit) ----
+tracksite-backup-*.json
+tracksite-finance-*.csv
+*backup*.json
+*backup*.csv
+
+# ---- Rahasia & env ----
+.env
+.env.*
+
+# ---- File sistem ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Editor ----
+.vscode/*
+!.vscode/settings.json
+.idea/
+
+# ---- Pastikan file PWA tetap ter-track ----
+!manifest.json

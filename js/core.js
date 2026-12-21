@@ -132,6 +132,19 @@ export function bindForm(selector, handler) {
   $('[data-submit]', form).addEventListener('click', handler);
 }
 
+/* ---------- Helper URL Aman ---------- */
+// Hanya http: / https:. Mengembalikan '' untuk protokol berbahaya/invalid (javascript:, data:, dll.).
+export function safeUrl(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text) return '';
+  try {
+    const parsed = new URL(text);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? text : '';
+  } catch (err) {
+    return '';
+  }
+}
+
 /* ---------- Toast Bawaan (#toast) ---------- */
 let toastTimer;
 
@@ -180,80 +193,72 @@ export function clearHistory() {
   redoStack = [];
 }
 
-export async function addDoc(colRef, data) {
-  const docRef = await _addDoc(colRef, data);
-  if (!isReplaying) {
-    try {
-      const afterSnap = await getDoc(docRef);
-      recordOp({
-        ref: docRef,
-        beforeExists: false,
-        beforeData: null,
-        afterExists: afterSnap.exists(),
-        afterData: afterSnap.exists() ? afterSnap.data() : null
-      });
-    } catch (err) { console.error('Undo snapshot error:', err); }
-  }
-  return docRef;
+// Antrean tulis ringan: operasi paralel (mis. Promise.all) dijalankan berurutan agar snapshot
+// before/after di Undo Stack tidak saling menyalip.
+let writeQueue = Promise.resolve();
+function enqueueWrite(task) {
+  const run = writeQueue.then(task);
+  writeQueue = run.catch(() => {});
+  return run;
 }
 
-export async function setDoc(docRef, data, options) {
-  if (isReplaying) {
-    return options !== undefined ? _setDoc(docRef, data, options) : _setDoc(docRef, data);
-  }
-  let beforeSnap = null;
-  try { beforeSnap = await getDoc(docRef); } catch (err) {}
-  const res = options !== undefined ? await _setDoc(docRef, data, options) : await _setDoc(docRef, data);
+// Bila snapshot gagal dibaca (offline/error), operasi tetap ditulis tetapi TIDAK dicatat ke Undo Stack.
+async function readSnapshot(docRef) {
+  try { return await getDoc(docRef); } catch (err) { return null; }
+}
+
+function historyEntry(docRef, beforeSnap, afterSnap) {
+  return {
+    ref: docRef,
+    beforeExists: beforeSnap ? beforeSnap.exists() : false,
+    beforeData: beforeSnap && beforeSnap.exists() ? beforeSnap.data() : null,
+    afterExists: afterSnap.exists(),
+    afterData: afterSnap.exists() ? afterSnap.data() : null
+  };
+}
+
+async function writeWithHistory(docRef, write) {
+  if (isReplaying) return write();
+  const beforeSnap = await readSnapshot(docRef);
+  const result = await write();
   if (beforeSnap) {
-    try {
-      const afterSnap = await getDoc(docRef);
-      recordOp({
-        ref: docRef,
-        beforeExists: beforeSnap.exists(),
-        beforeData: beforeSnap.exists() ? beforeSnap.data() : null,
-        afterExists: afterSnap.exists(),
-        afterData: afterSnap.exists() ? afterSnap.data() : null
-      });
-    } catch (err) { console.error('Undo snapshot error:', err); }
+    const afterSnap = await readSnapshot(docRef);
+    if (afterSnap) recordOp(historyEntry(docRef, beforeSnap, afterSnap));
   }
-  return res;
+  return result;
 }
 
-export async function updateDoc(docRef, ...args) {
-  if (isReplaying) return _updateDoc(docRef, ...args);
-  let beforeSnap = null;
-  try { beforeSnap = await getDoc(docRef); } catch (err) {}
-  const res = await _updateDoc(docRef, ...args);
-  if (beforeSnap) {
-    try {
-      const afterSnap = await getDoc(docRef);
-      recordOp({
-        ref: docRef,
-        beforeExists: beforeSnap.exists(),
-        beforeData: beforeSnap.exists() ? beforeSnap.data() : null,
-        afterExists: afterSnap.exists(),
-        afterData: afterSnap.exists() ? afterSnap.data() : null
-      });
-    } catch (err) { console.error('Undo snapshot error:', err); }
-  }
-  return res;
+export function addDoc(colRef, data) {
+  return enqueueWrite(async () => {
+    const docRef = await _addDoc(colRef, data);
+    if (!isReplaying) {
+      const afterSnap = await readSnapshot(docRef);
+      if (afterSnap) recordOp(historyEntry(docRef, null, afterSnap));
+    }
+    return docRef;
+  });
 }
 
-export async function deleteDoc(docRef) {
-  if (isReplaying) return _deleteDoc(docRef);
-  let beforeSnap = null;
-  try { beforeSnap = await getDoc(docRef); } catch (err) {}
-  const res = await _deleteDoc(docRef);
-  if (beforeSnap && beforeSnap.exists()) {
-    recordOp({
-      ref: docRef,
-      beforeExists: true,
-      beforeData: beforeSnap.data(),
-      afterExists: false,
-      afterData: null
-    });
-  }
-  return res;
+// options (mis. { merge: true }) selalu diteruskan ke _setDoc
+export function setDoc(docRef, data, options) {
+  return enqueueWrite(() => writeWithHistory(docRef, () =>
+    options !== undefined ? _setDoc(docRef, data, options) : _setDoc(docRef, data)));
+}
+
+export function updateDoc(docRef, ...args) {
+  return enqueueWrite(() => writeWithHistory(docRef, () => _updateDoc(docRef, ...args)));
+}
+
+export function deleteDoc(docRef) {
+  return enqueueWrite(async () => {
+    if (isReplaying) return _deleteDoc(docRef);
+    const beforeSnap = await readSnapshot(docRef);
+    const result = await _deleteDoc(docRef);
+    if (beforeSnap && beforeSnap.exists()) {
+      recordOp({ ref: docRef, beforeExists: true, beforeData: beforeSnap.data(), afterExists: false, afterData: null });
+    }
+    return result;
+  });
 }
 
 export async function undoAction() {
@@ -368,6 +373,8 @@ function togglePassword() {
   eyeIcon.innerHTML = reveal ? EYE_CLOSED : EYE_OPEN;
 }
 
+let isLoggingIn = false;
+
 async function prosesLoginMaster() {
   const email = $('#ts-email').value.trim();
   const pass = $('#ts-pass').value;
@@ -380,6 +387,9 @@ async function prosesLoginMaster() {
     return;
   }
 
+  if (isLoggingIn) return;
+  isLoggingIn = true;
+  btn.disabled = true;
   errEl.style.display = 'none';
   btn.innerText = "Memverifikasi Otoritas...";
   btn.style.background = "#0369a1";
@@ -394,23 +404,24 @@ async function prosesLoginMaster() {
     btn.innerText = "Otorisasi Akses";
     btn.style.background = "#0284c7";
     console.error("Detail Error Login:", error);
+  } finally {
+    isLoggingIn = false;
+    btn.disabled = false;
   }
 }
 
+// Logout bersih: setelah signOut sukses, reload agar listener onSnapshot, store, dan data pribadi di DOM benar-benar hilang.
+// (reload sengaja TIDAK ditaruh di onAuthStateChanged agar tidak terjadi reload loop saat belum login)
 export async function logoutMaster() {
   try {
     clearHistory();
     await signOut(auth);
-    const btn = $('#btn-ts-login');
-    if (btn) {
-      btn.innerText = "Otorisasi Akses";
-      btn.style.background = "#0284c7";
-    }
-    toast('Brankas dikunci. Sesi selesai.');
   } catch (err) {
     console.error(err);
     toast('Gagal keluar dari sesi', 'error');
+    return;
   }
+  location.reload();
 }
 
 export function initCoreAuth(onLogin) {
@@ -457,23 +468,25 @@ export function initCoreAuth(onLogin) {
   const disarm = () => {
     if (!armedBtn) return;
     clearTimeout(armTimer);
-    if (armedBtn.dataset.origHtml !== undefined) {
-      armedBtn.innerHTML = armedBtn.dataset.origHtml;
+    // Tombol bisa sudah terlepas dari DOM bila daftar di-render ulang oleh onSnapshot saat timer berjalan
+    if (armedBtn.isConnected) {
+      if (armedBtn.dataset.origHtml !== undefined) armedBtn.innerHTML = armedBtn.dataset.origHtml;
+      armedBtn.classList.remove('is-armed');
+      delete armedBtn.dataset.armed;
+      delete armedBtn.dataset.origHtml;
     }
-    armedBtn.classList.remove('is-armed');
-    delete armedBtn.dataset.armed;
-    delete armedBtn.dataset.origHtml;
     armedBtn = null;
   };
 
   const isConfirmTrigger = (btn) => {
-    if (!btn || btn.id === 'btn-logout') return false;
+    if (!btn || btn.id === 'btn-logout' || btn.matches('[data-no-confirm]')) return false;
     if (btn.closest('#login-overlay, #app-sidebar, #cmd-modal, #toast, .modal-head, .modal-header')) return false;
     if (btn.matches('[data-close], .close, .modal-close, [aria-pressed], [data-tab], [data-pane], [data-ftab], .side-tool')) return false;
-    if (btn.matches('[data-del], [data-delete], [data-remove], [data-reset], [data-clear], [data-action="delete"], [data-action="del"], [data-action="remove"], [data-action="reset"], [data-action="clear"], .del, .delete, .btn-del, .btn-delete, .remove, .danger, .btn-danger')) return true;
+    if (btn.matches('[data-del], [data-delete], [data-remove], [data-reset], [data-clear], [data-action="delete"], [data-action="del"], [data-action="remove"], [data-action="reset"], [data-action="clear"], [aria-label="Hapus"], .del, .delete, .btn-del, .btn-delete, .remove, .danger, .btn-danger')) return true;
     const label = `${btn.getAttribute('aria-label') || ''} ${btn.getAttribute('title') || ''} ${btn.textContent || ''}`.trim();
+    // Label aman ("Reset Filter", "Reset Baseline", "Clear Search") tidak ikut terkunci.
     return /^(hapus|delete|remove|reset|clear|kosongkan|×|✕)$/i.test(label)
-      || /\b(hapus|delete|remove|reset|kosongkan|balencing|timpa saldo)\b/i.test(label);
+      || /\b(hapus|delete|remove|kosongkan|reset\s+(pekan|default|semua|data)|balencing|timpa\s+saldo)\b/i.test(label);
   };
 
   document.addEventListener('click', (e) => {

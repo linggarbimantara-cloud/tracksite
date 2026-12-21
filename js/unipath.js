@@ -1,19 +1,21 @@
 /* ==========================================================================
-   UniPath 3.0 — ES Module (Briefing Hari Ini, Dual-Mode Schedule Board Sekolah/Rumah, SNBT Hub)
+   UniPath 3.0 — ES Module (Briefing, Schedule Board, SNBT Hub, Peta Persiapan, Arena & Misi, Jurnal Energi)
    Koleksi Firestore:
      - "unipath" (config/log/doc/tryout/link/journal lama)
      - "unipath_journal"
      - "unipath_notes/canvas"
-     - "settings/unipath" (mode, checks, sessionNotes, weekStart, schedule kustom per mode)
+     - "settings/unipath" (mode, checks, sessionNotes, weekStart, schedules kustom, targetMode, weeklyQuota, streak freeze, bossFight, vision, roadmapStart)
+     - "settings/unipath_prodi" (Matriks Rasionalisasi Pilihan Prodi)
      - "settings/unipath_curriculum" (daftar bab 7 subtes & review schedule)
      - "unipath_errors" (Error Log Journey: practice & tryout + SRS)
      - "unipath_weeks" (Arsip rekap mingguan saat Reset Pekan)
    Interface modul: initUniPath() dan startUniPath().
    ========================================================================== */
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from "./core.js";
-import { db, $, esc, icon, pad, DATE_RE, todayStr, toDate, daysFrom, toast, publishData, setTab } from './core.js';
+import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, setDoc, getDoc, deleteField } from "./core.js";
+import { db, $, esc, icon, pad, DATE_RE, todayStr, toDate, daysFrom, toast, publishData, setTab, safeUrl } from './core.js';
 
 /* ---------- Konstanta, Template Jadwal Notion & Daftar Subtes ---------- */
+const MODE_LABEL = { school: 'Sekolah', holiday: 'Rumah' };
 const SUBTESTS = [
   { code: 'PU', name: 'Penalaran Umum', short: 'Penalaran Umum' },
   { code: 'PPU', name: 'Pengetahuan & Pemahaman Umum', short: 'Pengetahuan Umum' },
@@ -33,6 +35,19 @@ const TIMELINE_CATS = ['Deep Work', 'Bimbel', 'Eksplorasi'];
 const DAY_NAMES_SCHOOL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_NAMES_HOLIDAY = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Senin -> Minggu/Ahad
+const ENERGY_LEVELS = { high: '⚡ Tinggi', mid: '⚖️ Sedang', low: '🪫 Lelah' };
+const PRESTUDY_ITEMS = ['HP silent', 'Target jelas', 'Air minum siap'];
+const BOSS_METRICS = { questions: 'Soal selesai', errors: 'Error Mastered', chapters: 'Bab Kuasai', tryout: 'Tryout selesai' };
+const ROADMAP_PHASES = [['Pondasi Materi', 0.4], ['Drill & Bedah Soal', 0.3], ['Full Try Out & Kecepatan', 0.2], ['Tapering & Mental', 0.1]];
+const ERROR_DIAGNOSIS = {
+  Careless: 'Penyebab #1 Careless — latih cek ulang 2 menit di akhir tiap blok soal.',
+  Conceptual: 'Penyebab #1 Conceptual — kembali ke bab terkait di Kurikulum, kuasai konsep sebelum drill.',
+  Time: 'Penyebab #1 Time — latih pacing dengan paket mini berwaktu.',
+  Reading: 'Penyebab #1 Reading — biasakan menandai kata kunci & tujuan paragraf sebelum menjawab.',
+  Strategy: 'Penyebab #1 Strategy — atur urutan: kerjakan soal mudah dulu, tandai yang sulit.'
+};
+const RANK_TITLES = [[9, 'Legenda UGM'], [6, 'Penakluk Gerbang Kampus'], [4, 'Bantara Pejuang UTBK'], [2, 'Pendaki Konsisten'], [1, 'Calon Petualang']];
+const PENDAKIAN_POS = [['Start: Pos Persiapan', 'Niat & target kampus', 0], ['Pos 1: Fondasi', 'Bab & error mulai terkuasai', 500], ['Pos 2: Kemah Latihan', 'Soal & tryout rutin', 1250], ['Finish: Gerbang Kampus', 'Siap tempur UTBK', 2500]];
 const BIMBEL_SLOTS = [['b', 'Beforenoon'], ['n', 'Noon'], ['a', 'Afternoon']];
 
 // [id, mulai, selesai, aktivitas, tujuan, kategori, tautan]
@@ -67,7 +82,7 @@ const DEFAULT_SCHEDULE = {
     ]),
     // b = Beforenoon, n = Noon, a = Afternoon
     bimbel: { 1: { a: 'RuangGuru' }, 2: { a: 'RuangGuru' }, 3: { b: 'RuangGuru' }, 4: { b: 'RuangGuru' }, 5: {}, 6: {}, 0: { n: 'Bahasa Inggris' } },
-    doing: {
+    table: {
       1: { morning: 'PK', topic: 'PPU' }, 2: { morning: 'Jogging', topic: 'PK' }, 3: { morning: 'Jogging', topic: 'PU' },
       4: { morning: 'PU', topic: 'TRYOUT mini' }, 5: { morning: 'Jogging', topic: 'LBI & LBE' }, 6: { morning: 'PM', topic: 'PM' },
       0: { morning: 'Random', topic: 'PBM (mix)' }
@@ -105,7 +120,8 @@ const uniData = {
   settings: defaultSettings(),
   curriculum: [],
   errors: [],
-  weeks: []
+  weeks: [],
+  prodi: []
 };
 const uiState = {
   activeCurSub: 'ALL',
@@ -114,11 +130,21 @@ const uiState = {
   errDueOnly: false,
   editMode: false,
   scheduleDraft: null,
-  lastDay: todayStr()
+  errChapterFilter: '',
+  errBreakAll: false,
+  balanceDays: 7,
+  sim: null,
+  simSig: '',
+  preStudyOpen: false,
+  preStudyChecks: [false, false, false],
+  preDay: todayStr(),
+  journalEnergy: '',
+  prodiEditId: ''
 };
 const noteEditor = { blocks: [], dirty: false, saveTimer: null };
 let slashMenu = null;
 let liveTimer = null;
+let lastRenderedDate = todayStr();
 
 function defaultSettings() {
   return {
@@ -129,8 +155,33 @@ function defaultSettings() {
     weeklyChecks: { school: {}, holiday: {} },
     sessionNotes: { school: {}, holiday: {} },
     microChecks: [false, false, false],
-    schedule: { school: null, holiday: null }
+    schedules: { school: null, holiday: null },
+    targetMode: 'weekly',
+    weeklyQuota: 150,
+    streakFreezeUsedWeek: '',
+    streakFreezeDate: '',
+    bossFight: null,
+    visionPhotoUrl: '',
+    visionDropNote: '',
+    roadmapStart: ''
   };
+}
+
+// Guard angka: tidak pernah NaN/Infinity/negatif (bila min = 0) di tampilan maupun yang disimpan ke Firestore.
+const toSafeNum = (value, fallback = 0, min = 0) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(min, n) : fallback;
+};
+
+const MAX_URL_LENGTH = 2000;
+// Validasi URL eksternal: tolak data:/javascript: (XSS & bengkak dokumen), hanya http(s).
+function checkExternalUrl(raw, autoPrefix) {
+  const text = String(raw || '').trim();
+  if (/^(data|javascript|vbscript|file):/i.test(text)) return { error: 'Protokol data:/javascript: ditolak. Gunakan tautan http(s).' };
+  if (text.length > MAX_URL_LENGTH) return { error: 'URL terlalu panjang (maks. ' + MAX_URL_LENGTH + ' karakter).' };
+  const candidate = autoPrefix && !/^https?:\/\//i.test(text) ? 'https://' + text : text;
+  const url = safeUrl(candidate);
+  return url ? { url } : { error: 'URL tidak valid. Gunakan format https://...' };
 }
 
 const collectionRef = name => collection(db, name);
@@ -140,7 +191,6 @@ const byDateDesc = (a, b) => String(b.date || '').localeCompare(String(a.date ||
 const formatDateId = dateStr => DATE_RE.test(dateStr || '') ? toDate(dateStr).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const readValue = elementId => ($('#' + elementId)?.value || '').trim();
 const isFormValid = formSelector => $(formSelector).reportValidity();
-const safeUrl = url => /^https?:\/\//i.test(String(url || '')) ? url : '#';
 const cloneJson = value => JSON.parse(JSON.stringify(value));
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const deleteButton = (collectionName, id) =>
@@ -197,10 +247,21 @@ function sanitizeSchedule(raw, mode) {
     ...(row.link === 'journal' ? { link: 'journal' } : {})
   }));
   return mode === 'school'
-    ? { routine, bimbel: { ...base.bimbel, ...(raw.bimbel || {}) }, doing: { ...base.doing, ...(raw.doing || {}) } }
+    ? { routine, bimbel: { ...base.bimbel, ...(raw.bimbel || {}) }, table: { ...base.table, ...(raw.table || raw.doing || {}) } }
     : { routine, rotation: { ...base.rotation, ...(raw.rotation || {}) } };
 }
 
+function sanitizeBoss(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    title: String(raw.title || '').slice(0, 80),
+    metric: BOSS_METRICS[raw.metric] ? raw.metric : 'questions',
+    target: Math.max(1, Math.round(toSafeNum(raw.target, 1))),
+    weekStart: String(raw.weekStart || '')
+  };
+}
+
+// Membaca skema baru (schedules/table) sekaligus skema lama (schedule/doing) agar data lama tidak hilang.
 function normalizeSettings(raw) {
   const base = defaultSettings();
   if (!raw || typeof raw !== 'object') return base;
@@ -212,7 +273,18 @@ function normalizeSettings(raw) {
     weeklyChecks: { school: { ...(raw.weeklyChecks?.school || {}) }, holiday: { ...(raw.weeklyChecks?.holiday || {}) } },
     sessionNotes: { school: { ...(raw.sessionNotes?.school || {}) }, holiday: { ...(raw.sessionNotes?.holiday || {}) } },
     microChecks: Array.isArray(raw.microChecks) ? raw.microChecks : base.microChecks, // dipertahankan agar data lama tidak hilang
-    schedule: { school: sanitizeSchedule(raw.schedule?.school, 'school'), holiday: sanitizeSchedule(raw.schedule?.holiday, 'holiday') }
+    schedules: {
+      school: sanitizeSchedule(raw.schedules?.school, 'school') || sanitizeSchedule(raw.schedule?.school, 'school'),
+      holiday: sanitizeSchedule(raw.schedules?.holiday, 'holiday') || sanitizeSchedule(raw.schedule?.holiday, 'holiday')
+    },
+    targetMode: raw.targetMode === 'daily' ? 'daily' : 'weekly',
+    weeklyQuota: Math.max(1, Math.round(toSafeNum(raw.weeklyQuota)) || base.weeklyQuota),
+    streakFreezeUsedWeek: String(raw.streakFreezeUsedWeek || ''),
+    streakFreezeDate: String(raw.streakFreezeDate || ''),
+    bossFight: sanitizeBoss(raw.bossFight),
+    visionPhotoUrl: String(raw.visionPhotoUrl || ''),
+    visionDropNote: String(raw.visionDropNote || ''),
+    roadmapStart: DATE_RE.test(raw.roadmapStart || '') ? raw.roadmapStart : ''
   };
 }
 
@@ -221,16 +293,67 @@ function getEffectiveRoutineChecks(mode) {
   return uniData.settings.checkDate === todayStr() ? { ...(uniData.settings.routineChecks[mode] || {}) } : {};
 }
 
-const getSavedSchedule = mode => uniData.settings.schedule?.[mode] || DEFAULT_SCHEDULE[mode];
+const getSavedSchedule = mode => uniData.settings.schedules?.[mode] || DEFAULT_SCHEDULE[mode];
 const getSchedule = mode => (uiState.editMode && uiState.scheduleDraft ? uiState.scheduleDraft[mode] : getSavedSchedule(mode));
 
+// Peta perubahan -> hanya field yang berubah ditulis (updateDoc dot-notation), agar laptop & HP tidak saling menimpa.
+// Key yang dihapus (mis. Reset Pekan) memakai deleteField() — { merge: true } dengan {} tidak menghapus key lama.
+const SETTINGS_LEAF_MAPS = ['routineChecks', 'weeklyChecks', 'sessionNotes'];
+
+function buildSettingsPatch(base, next) {
+  const patch = {}, differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  Object.keys(next).forEach(key => {
+    if (SETTINGS_LEAF_MAPS.includes(key)) {
+      ['school', 'holiday'].forEach(mode => {
+        const before = base[key]?.[mode] || {}, after = next[key]?.[mode] || {};
+        Object.keys(after).forEach(leaf => { if (differs(after[leaf], before[leaf])) patch[key + '.' + mode + '.' + leaf] = after[leaf]; });
+        Object.keys(before).forEach(leaf => { if (!(leaf in after)) patch[key + '.' + mode + '.' + leaf] = deleteField(); });
+      });
+    } else if (key === 'schedules') {
+      ['school', 'holiday'].forEach(mode => { if (differs(next.schedules[mode], base.schedules[mode])) patch['schedules.' + mode] = next.schedules[mode]; });
+    } else if (differs(next[key], base[key])) patch[key] = next[key];
+  });
+  return patch;
+}
+
 function saveSettings(next) {
-  const payload = { ...next, ts: Date.now() };
-  return runFirestoreAction(() => setDoc(doc(db, 'settings', 'unipath'), payload));
+  const patch = buildSettingsPatch(normalizeSettings(uniData.settings), next);
+  if (!Object.keys(patch).length) return Promise.resolve();
+  patch.ts = Date.now();
+  const ref = doc(db, 'settings', 'unipath');
+  return runFirestoreAction(async () => {
+    try {
+      await updateDoc(ref, patch);
+    } catch (error) {
+      if (!error || error.code !== 'not-found') throw error;
+      await setDoc(ref, { ...next, ts: patch.ts }, { merge: true }); // dokumen belum pernah dibuat
+    }
+  });
+}
+
+// Daftar item per-id (kurikulum, prodi): hanya perubahan lokal (tambah/ubah/hapus) yang digabung ke data terbaru di server.
+async function saveItemList(docId, baseItems, nextItems) {
+  const idOf = item => item && item.id, ref = doc(db, 'settings', docId);
+  const baseJson = new Map(baseItems.map(item => [idOf(item), JSON.stringify(item)]));
+  const nextIds = new Set(nextItems.map(idOf));
+  const removed = new Set(baseItems.filter(item => !nextIds.has(idOf(item))).map(idOf));
+  const upserts = nextItems.filter(item => baseJson.get(idOf(item)) !== JSON.stringify(item));
+  if (!removed.size && !upserts.length) return;
+  let remote = baseItems;
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists() && Array.isArray(snap.data().items)) remote = snap.data().items;
+  } catch (error) { console.warn('UniPath: gagal membaca ' + docId + ' sebelum merge, memakai data lokal.', error); }
+  const merged = remote.filter(item => !removed.has(idOf(item)));
+  upserts.forEach(item => {
+    const index = merged.findIndex(existing => idOf(existing) === idOf(item));
+    if (index >= 0) merged[index] = item; else merged.push(item);
+  });
+  await setDoc(ref, { items: merged, ts: Date.now() }, { merge: true });
 }
 
 function saveCurriculum(items) {
-  return runFirestoreAction(() => setDoc(doc(db, 'settings', 'unipath_curriculum'), { items, ts: Date.now() }));
+  return runFirestoreAction(() => saveItemList('unipath_curriculum', uniData.curriculum, items));
 }
 
 function getConfig() {
@@ -241,7 +364,7 @@ function getConfig() {
     exam: saved.exam || 'UTBK - SNBT',
     examDate: saved.examDate || '2027-04-21',
     why: saved.why || 'Menjadi ahli akuntansi & keuangan yang membanggakan serta bermanfaat luas.',
-    targetScore: Number(saved.targetScore) || 0
+    targetScore: toSafeNum(saved.targetScore)
   };
 }
 
@@ -266,48 +389,86 @@ function getDueItems() {
 /* ==========================================================================
    BLOK 1 — Header, Config, Target Gap & Peta Progres
    ========================================================================== */
-function renderHeader(config, debtSummary, docs, journalEntries) {
-  const docsDone = docs.filter(d => d.done).length;
+const subjectCode = text => {
+  const t = String(text || '');
+  const m = t.match(/\((PU|PPU|PBM|PK|LBI|LBE|PM)\)/) || t.match(/^(PU|PPU|PBM|PK|LBI|LBE|PM)\b/);
+  return m ? m[1] : (SUBTESTS.find(s => t.includes(s.name))?.code || '');
+};
+const rankTitle = level => RANK_TITLES.find(([min]) => level >= min)[1];
+
+// XP otomatis dari data yang sudah ter-load (tanpa input manual).
+function computeXp() {
+  const tryouts = itemsOfKind('tryout').filter(t => isFinite(t.score) && +t.score > 0)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.ts || 0) - (b.ts || 0));
+  let best = 0, records = 0;
+  tryouts.forEach((t, i) => { if (+t.score > best) { if (i > 0) records++; best = +t.score; } });
+  const counts = {
+    chapters: uniData.curriculum.filter(c => c.status === 'Kuasai').length,
+    mastered: uniData.errors.filter(e => e.status === 'Mastered').length,
+    errors: uniData.errors.length,
+    solved: calculateDebt().totalSolved,
+    journals: getAllJournals().length,
+    docs: itemsOfKind('doc').filter(d => d.done).length,
+    tryouts: tryouts.length,
+    records
+  };
+  const parts = [
+    ['Bab Kuasai', counts.chapters * 50], ['Error Mastered', counts.mastered * 25], ['Error tercatat', counts.errors * 10],
+    ['Soal selesai', Math.floor(counts.solved / 10) * 15], ['Refleksi malam', counts.journals * 20],
+    ['Berkas admission', counts.docs * 30], ['Tryout & rekor skor', counts.tryouts * 40 + counts.records * 50]
+  ];
+  const total = parts.reduce((sum, [, xp]) => sum + xp, 0);
+  const level = Math.floor(total / 250) + 1, into = total % 250;
+  return { total, parts, level, into, pct: into / 250 * 100, title: rankTitle(level), counts };
+}
+
+function computeActiveDates() {
+  const dates = new Set(), add = d => { if (DATE_RE.test(d || '')) dates.add(d); };
+  itemsOfKind('log').forEach(l => add(l.date));
+  getAllJournals().forEach(j => add(j.date));
+  uniData.errors.forEach(e => { add(e.when); add(e.masteredAt); });
+  uniData.curriculum.forEach(c => add(c.lastTouched));
+  if (uniData.settings.checkDate === todayStr() && Object.values(getEffectiveRoutineChecks(uniData.settings.mode)).some(Boolean)) add(todayStr());
+  add(uniData.settings.streakFreezeDate); // hari bolong yang dijembatani Freeze
+  return dates;
+}
+
+function computeStreak() {
+  const active = computeActiveDates(), today = todayStr(), yesterday = addDays(today, -1);
+  let current = 0, cursor = active.has(today) ? today : yesterday;
+  while (active.has(cursor)) { current++; cursor = addDays(cursor, -1); }
+  let best = 0, run = 0;
+  const first = Array.from(active).sort()[0];
+  if (first) for (let d = first; d <= today; d = addDays(d, 1)) { if (active.has(d)) { run++; best = Math.max(best, run); } else run = 0; }
+  const freezeUsed = uniData.settings.streakFreezeUsedWeek === currentWeekStart();
+  const canFreeze = !freezeUsed && !active.has(yesterday) && active.has(addDays(today, -2));
+  return { active, current, best, freezeUsed, canFreeze };
+}
+
+function renderHeader(config, debtSummary) {
+  const xp = computeXp(), streak = computeStreak();
   $('#up-campus-display').textContent = 'Target: ' + config.campus;
   $('#up-why-display').textContent = '"' + config.why + '"';
   [['campus', config.campus], ['exam', config.exam], ['date', config.examDate], ['why', config.why], ['score', config.targetScore || '']].forEach(([field, value]) => {
     const input = $('#up-cfg-' + field);
     if (input && document.activeElement !== input) input.value = value;
   });
-
-  const progressPct = Math.min(100, Math.round(
-    (docs.length ? docsDone / docs.length : 0) * 35 +
-    Math.min(1, debtSummary.totalSolved / 200) * 45 +
-    Math.min(1, journalEntries.length / 7) * 20));
-  $('#up-progress-fill').style.width = progressPct + '%';
-  $('#up-hiker-pin').style.left = progressPct + '%';
-  $('#up-hiker-pin').textContent = (progressPct >= 100 ? '🏛️ ' : '🎒 ') + progressPct + '%';
-  $('#up-rank-badge').textContent =
-    progressPct >= 90 ? 'Level 4: Penakluk Gerbang Kampus' :
-    progressPct >= 60 ? 'Level 3: Bantara Pejuang UTBK' :
-    progressPct >= 25 ? 'Level 2: Pendaki Konsisten' : 'Level 1: Calon Petualang';
-
-  const checkpoints = [
-    ['Start: Pos Persiapan', 'Niat & Target Kampus', 0],
-    ['Pos 1: Administrasi', docsDone + '/' + docs.length + ' Berkas Siap', 25],
-    ['Pos 2: Kemah Latihan', debtSummary.totalSolved + ' Soal Tuntas', 60],
-    ['Finish: Gerbang Kampus', config.campus, 95]
-  ];
-  $('#up-map-nodes').innerHTML = checkpoints.map(([label, sub, min]) =>
-    '<div class="up-node' + (progressPct >= min ? ' reached' : '') + '"><strong>' + (progressPct >= min ? '✓ ' : '○ ') + esc(label) + '</strong><span>' + esc(sub) + '</span></div>').join('');
+  $('#up-rank-badge').textContent = 'Lv ' + xp.level + ' · ' + xp.title;
+  $('#up-xp-fill').style.width = xp.pct.toFixed(1) + '%';
+  $('#up-xp-text').textContent = xp.into + ' / 250 XP · total ' + xp.total;
+  $('#up-streak-pill').textContent = '🔥 ' + streak.current + ' hari' + (streak.freezeUsed ? ' · ❄ Freeze terpakai' : streak.canFreeze ? ' · ❄ Freeze siap' : '');
 
   const tryouts = itemsOfKind('tryout').filter(t => isFinite(t.score) && +t.score > 0);
   const avgScore = tryouts.length ? Math.round(tryouts.reduce((a, b) => a + (+b.score), 0) / tryouts.length) : null;
   const targetGapText = config.targetScore
     ? (avgScore === null ? 'Target ' + config.targetScore : (avgScore >= config.targetScore ? 'Aman (+' + (avgScore - config.targetScore) + ')' : avgScore + '/' + config.targetScore + ' (' + (avgScore - config.targetScore) + ')'))
     : (avgScore === null ? 'Atur Target' : 'Rata-rata ' + avgScore);
-
   const daysLeft = DATE_RE.test(config.examDate) ? daysFrom(config.examDate) : null;
   const topStats = [
     ['Countdown ' + config.exam, daysLeft === null ? 'Belum diatur' : daysLeft > 0 ? daysLeft + ' Hari Lagi' : daysLeft === 0 ? 'Hari H Ujian!' : 'Selesai'],
     ['Target Gap Tryout', targetGapText],
     ['Total Soal Selesai', debtSummary.totalSolved + ' Soal'],
-    ['Utang Belajar Terkunci', debtSummary.debt + ' Soal']
+    ['Mode Aktif', MODE_LABEL[uniData.settings.mode]]
   ];
   $('#up-top-stats').innerHTML = topStats.map(([label, value]) =>
     '<div class="panel stat"><span class="label">' + esc(label) + '</span><span class="value num">' + esc(value) + '</span></div>').join('');
@@ -318,7 +479,7 @@ function saveConfig() {
   const existing = itemsOfKind('config')[0];
   const payload = {
     kind: 'config', campus: readValue('up-cfg-campus'), exam: readValue('up-cfg-exam'), examDate: readValue('up-cfg-date'),
-    why: readValue('up-cfg-why'), targetScore: Number(readValue('up-cfg-score')) || 0, ts: Date.now()
+    why: readValue('up-cfg-why'), targetScore: toSafeNum(readValue('up-cfg-score')), ts: Date.now()
   };
   return runFirestoreAction(() =>
     (existing ? updateDoc(doc(db, 'unipath', existing.id), payload) : addDoc(collectionRef('unipath'), payload))
@@ -328,7 +489,6 @@ function saveConfig() {
 /* ==========================================================================
    BLOK 2 — Briefing Hari Ini & Dual-Mode Schedule Board (Sekolah / Rumah, editable)
    ========================================================================== */
-const MODE_LABEL = { school: 'Sekolah', holiday: 'Rumah' };
 
 function applyModeTheme() {
   $('#tab-unipath').dataset.upMode = uniData.settings.mode;
@@ -349,7 +509,7 @@ function pillHtml(label, attrs = '') {
 function focusPills(mode, day) {
   const schedule = getSchedule(mode);
   const cells = mode === 'school'
-    ? [schedule.doing[day]?.morning, schedule.doing[day]?.topic]
+    ? [schedule.table[day]?.morning, schedule.table[day]?.topic]
     : [schedule.rotation[day]?.sun, schedule.rotation[day]?.moon];
   const seen = new Set(), pills = [];
   cells.forEach(text => String(text || '').split(/\s*&\s*/).map(part => part.trim()).filter(Boolean).forEach(part => {
@@ -389,8 +549,13 @@ function renderTodayStrip() {
   const el = $('#up-today-strip');
   if (!el) return;
   applyModeTheme();
+  if (uiState.preDay !== todayStr()) { uiState.preDay = todayStr(); uiState.preStudyChecks = [false, false, false]; uiState.preStudyOpen = false; }
   const { mode } = uniData.settings;
   const today = new Date(), day = today.getDay();
+  const preDone = uiState.preStudyChecks.filter(Boolean).length;
+  const preStudyHtml = '<span class="up-pre-wrap"><button type="button" class="up-chip-btn' + (preDone === 3 ? ' is-ready' : '') + '" data-up="prestudy-toggle" aria-expanded="' + uiState.preStudyOpen + '">✓ Pre-Study ' + preDone + '/3</button>' +
+    (uiState.preStudyOpen ? '<div class="up-pop" role="dialog" aria-label="Pre-Study">' + PRESTUDY_ITEMS.map((label, i) =>
+      '<label class="up-pop-row"><input type="checkbox" data-up-pre="' + i + '"' + (uiState.preStudyChecks[i] ? ' checked' : '') + '><span>' + label + '</span></label>').join('') + '</div>' : '') + '</span>';
   const pills = focusPills(mode, day);
   const rincian = uniData.settings.sessionNotes[mode]?.['d' + day] || '';
   const sessions = getSchedule(mode).routine.filter(row => TIMELINE_CATS.includes(row.cat));
@@ -417,6 +582,7 @@ function renderTodayStrip() {
       '<div class="up-hero-actions">' +
         (isRunDay ? '<button type="button" class="up-chip-btn" data-up="go-runs">🏃 Daily Run</button>' : '') +
         '<button type="button" class="up-chip-btn" data-up="tab" data-uptab="journal">🌙 Jurnal</button>' +
+        preStudyHtml +
         (due.total > 0 ? '<button type="button" class="up-chip-btn is-due" data-up="jump-due">⏰ Waktunya Review (' + due.total + ')</button>' : '') +
       '</div>' +
     '</div>' +
@@ -506,8 +672,8 @@ function renderScheduleBoard() {
         d => [dayCell(dayName(d), d === todayIdx)].concat(BIMBEL_SLOTS.map(([key]) => '<div>' + cell('bimbel', d, key, schedule.bimbel?.[d]?.[key]) + '</div>'))) +
       tableCardHtml('TableofDoing', 'up-t-doing', ['Day', 'Morning', 'Topic', 'Rincian Materi'],
         d => [dayCell(dayName(d), d === todayIdx),
-          '<div>' + toggleOrEdit('doing', d, 'morning', schedule.doing?.[d]?.morning, 'd' + d + '_a') + '</div>',
-          '<div>' + toggleOrEdit('doing', d, 'topic', schedule.doing?.[d]?.topic, 'd' + d + '_b') + '</div>',
+          '<div>' + toggleOrEdit('table', d, 'morning', schedule.table?.[d]?.morning, 'd' + d + '_a') + '</div>',
+          '<div>' + toggleOrEdit('table', d, 'topic', schedule.table?.[d]?.topic, 'd' + d + '_b') + '</div>',
           '<div>' + noteInput(d) + '</div>'], weeklyPill);
   } else {
     sideHtml = tableCardHtml('All-Day Rotation', 'up-t-rotation', ['Hari', '☀️ Sun (SNBT)', '🌙 Moon (Karir)', 'Rincian Materi'],
@@ -535,11 +701,20 @@ function renderScheduleBoard() {
 }
 
 // Sorotan "Sekarang" pasif (tanpa timer/notifikasi): cek ulang tiap menit & saat tanggal berganti.
+// Pergantian hari saat tab dibiarkan terbuka: segarkan default tanggal & semua tampilan berbasis hari (tanpa write ke Firestore).
+function refreshForNewDay() {
+  const previous = lastRenderedDate, today = todayStr();
+  lastRenderedDate = today;
+  ['#up-log-date', '#up-to-date', '#up-j-date', '#up-err-when'].forEach(selector => {
+    const input = $(selector);
+    if (input && document.activeElement !== input && (!input.value || input.value === previous)) input.value = today;
+  });
+  renderAll(); // Strip Hari Ini, Schedule Board, Kurikulum/Decay, Error Log jatuh tempo, dst.
+}
+
 function updateLiveHighlight() {
-  if (uiState.lastDay !== todayStr()) {
-    uiState.lastDay = todayStr();
-    renderTodayStrip();
-    renderScheduleBoard();
+  if (lastRenderedDate !== todayStr()) {
+    refreshForNewDay();
     return;
   }
   document.querySelectorAll('#tab-unipath [data-rstart]').forEach(node => {
@@ -577,13 +752,13 @@ function applyScheduleEdit(input) {
 
 function saveScheduleDraft() {
   const mode = uniData.settings.mode, next = normalizeSettings(uniData.settings);
-  next.schedule[mode] = sanitizeSchedule(cloneJson(uiState.scheduleDraft[mode]), mode);
+  next.schedules[mode] = sanitizeSchedule(cloneJson(uiState.scheduleDraft[mode]), mode);
   return saveSettings(next).then(() => { toast('Jadwal ' + MODE_LABEL[mode] + ' disimpan'); setEditMode(false); });
 }
 
 function resetScheduleToDefault() {
   const mode = uniData.settings.mode, next = normalizeSettings(uniData.settings);
-  next.schedule[mode] = null;
+  next.schedules[mode] = null;
   return saveSettings(next).then(() => {
     uiState.scheduleDraft[mode] = cloneJson(DEFAULT_SCHEDULE[mode]);
     toast('Jadwal ' + MODE_LABEL[mode] + ' dikembalikan ke template bawaan');
@@ -628,7 +803,7 @@ function resetWeek() {
   return runFirestoreAction(() =>
     Promise.all([
       addDoc(collectionRef('unipath_weeks'), archivePayload),
-      setDoc(doc(db, 'settings', 'unipath'), { ...nextSettings, ts: Date.now() })
+      saveSettings(nextSettings)
     ]).then(() => toast('Pekan diarsipkan & centang direset!')));
 }
 
@@ -648,6 +823,23 @@ function renderWeeks() {
 /* ==========================================================================
    BLOK 3 — Kurikulum & Tracker Bab 7 Subtes (Multi-Baris Polos)
    ========================================================================== */
+const chapterOf = err => err.chapterId ? uniData.curriculum.find(c => c.id === err.chapterId) : null;
+
+function touchChapter(chapterId) {
+  if (!uniData.curriculum.some(c => c.id === chapterId)) return;
+  return saveCurriculum(uniData.curriculum.map(c => c.id === chapterId ? { ...c, lastTouched: todayStr() } : c));
+}
+
+// Decay Indicator: <7 hari Segar, 7–14 Mulai pudar, >14 Perlu review.
+function decayInfo(item) {
+  if (item.status === 'Belum') return null;
+  if (!DATE_RE.test(item.lastTouched || '')) return { cls: 'none', label: 'Belum disentuh', title: 'Belum ada catatan sentuhan' };
+  const days = Math.max(0, -daysFrom(item.lastTouched));
+  if (days < 7) return { cls: 'fresh', label: 'Segar', title: 'Segar · ' + days + ' hari lalu' };
+  if (days <= 14) return { cls: 'warn', label: 'Mulai pudar', title: 'Mulai pudar · ' + days + ' hari lalu' };
+  return { cls: 'stale', label: 'Perlu review · ' + days + ' hari lalu', title: 'Perlu review · ' + days + ' hari lalu' };
+}
+
 function renderCurriculum() {
   const all = uniData.curriculum, active = uiState.activeCurSub, today = todayStr();
   $('#up-cur-prog').textContent = all.filter(c => c.status === 'Kuasai').length + ' / ' + all.length + ' dikuasai';
@@ -667,10 +859,15 @@ function renderCurriculum() {
     const isDue = item.status === 'Review' && DATE_RE.test(item.nextReviewDate || '') && item.nextReviewDate <= today;
     const reviewBadge = item.status === 'Review' && item.nextReviewDate
       ? '<span class="pill ' + (isDue ? 'bad' : '') + '">' + (isDue ? 'Review Sekarang' : 'Rev ' + formatDateId(item.nextReviewDate)) + '</span>' : '';
+    const decay = decayInfo(item);
+    const errCount = uniData.errors.filter(e => e.chapterId === item.id && e.status !== 'Mastered').length;
     return '<li class="up-item up-cur-item' + (item.status === 'Kuasai' ? ' done' : '') + '">' +
-      '<div class="up-cur-main"><span class="up-sp" data-sub="' + item.sub + '">' + item.sub + '</span><b>' + esc(item.title) + '</b>' + reviewBadge + '</div>' +
+      '<div class="up-cur-main"><span class="up-sp" data-sub="' + item.sub + '">' + item.sub + '</span><b>' + esc(item.title) + '</b>' + reviewBadge +
+        (decay ? '<span class="up-decay ' + decay.cls + '" title="' + esc(decay.title) + '"><i></i>' + esc(decay.label) + '</span>' : '') +
+        (errCount ? '<button type="button" class="up-bl" data-up="chap-errors" data-id="' + esc(item.id) + '" title="Lihat error bab ini">⚠ ' + errCount + ' error</button>' : '') + '</div>' +
       '<div class="up-act">' +
         (isDue ? '<button type="button" class="up-mini-act" data-up="cur-rev" data-id="' + esc(item.id) + '" data-op="next">Mantap</button>' : '') +
+        (item.status !== 'Belum' && !isDue ? '<button type="button" class="up-mini-act" data-up="cur-touch" data-id="' + esc(item.id) + '">' + (item.status === 'Review' ? 'Review ✓' : 'Sentuh') + '</button>' : '') +
         '<select class="up-inline-sel st-cur-' + slug(item.status) + '" data-up-cur-status="' + esc(item.id) + '" aria-label="Status materi">' +
           CUR_STATUSES.map(st => '<option value="' + st + '"' + (item.status === st ? ' selected' : '') + '>' + st + '</option>').join('') + '</select>' +
         '<button type="button" class="icon-btn danger" data-up="cur-del" data-id="' + esc(item.id) + '" aria-label="Hapus">' + icon('x') + '</button>' +
@@ -691,7 +888,7 @@ function submitCurriculumBulk() {
     const key = title.toLowerCase();
     if (existing.has(key)) return;
     existing.add(key);
-    added.push({ id: 'c_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5), sub, title: title.slice(0, 120), status: 'Belum', nextReviewDate: '' });
+    added.push({ id: 'c_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5), sub, title: title.slice(0, 120), status: 'Belum', nextReviewDate: '', lastTouched: '' });
   });
   if (!added.length) return toast('Semua bab tersebut sudah ada di ' + sub + '.');
   return saveCurriculum(uniData.curriculum.concat(added)).then(() => {
@@ -724,18 +921,21 @@ function renderErrors() {
     '<span class="up-tag st-understand-but-unstable">' + unstable + ' Unstable</span>' +
     '<span class="up-tag st-mastered">' + mastered + ' Mastered</span>';
 
+  const filterChapter = uniData.curriculum.find(c => c.id === uiState.errChapterFilter);
   $('#up-err-filters').innerHTML =
     '<div class="up-seg">' +
       [['all', 'Semua'], ['practice', 'Practice'], ['tryout', 'Try Out']].map(([k, label]) =>
         '<button type="button" class="' + (uiState.errKindFilter === k ? 'active' : '') + '" data-up="err-kind" data-kind="' + k + '">' + label + '</button>').join('') +
     '</div>' +
     '<div class="up-err-toggles">' +
+      (filterChapter ? '<button type="button" class="up-chip-btn active" data-up="err-chap-clear">Bab: ' + esc(filterChapter.title) + ' ✕</button>' : '') +
       '<button type="button" class="up-chip-btn' + (uiState.errDueOnly ? ' is-due active' : '') + '" data-up="err-due">Jatuh Tempo (' + dueCount + ')</button>' +
       '<button type="button" class="up-chip-btn' + (uiState.errShowMastered ? ' active' : '') + '" data-up="err-mastered">Arsip Mastered (' + mastered + ')</button>' +
     '</div>';
 
   const filtered = uniData.errors
     .filter(e => uiState.errKindFilter === 'all' || e.kind === uiState.errKindFilter)
+    .filter(e => !uiState.errChapterFilter || e.chapterId === uiState.errChapterFilter)
     .filter(e => uiState.errShowMastered || e.status !== 'Mastered')
     .filter(e => !uiState.errDueOnly || (e.status !== 'Mastered' && DATE_RE.test(e.nextReviewDate || '') && e.nextReviewDate <= today))
     .sort((a, b) => String(b.when || '').localeCompare(String(a.when || '')) || (b.ts || 0) - (a.ts || 0));
@@ -751,6 +951,7 @@ function renderErrors() {
         '<div class="up-err-meta">' +
           '<span class="up-sp" data-sub="' + esc(err.subtest || 'PU') + '">' + esc(err.subtest || 'PU') + '</span>' +
           '<span class="up-kind-pill ' + esc(err.kind || 'practice') + '">' + (err.kind === 'tryout' ? 'Try Out' : 'Practice') + '</span>' +
+          (chapterOf(err) ? '<span class="up-ch-tag" title="Bab terkait">📎 ' + esc(chapterOf(err).title) + '</span>' : '') +
           (err.when ? '<span class="muted up-err-date">' + formatDateId(err.when) + '</span>' : '') +
           (revText ? '<span class="up-rev-tag' + (isDue ? ' due' : '') + '">' + revText + '</span>' : '') +
         '</div>' +
@@ -773,6 +974,17 @@ function renderErrors() {
       '</div>' +
     '</li>';
   }).join('') : '<li class="empty">' + (uiState.errDueOnly ? 'Tidak ada error yang jatuh tempo hari ini!' : 'Belum ada catatan error pada filter ini. <button type="button" class="up-chip-btn" data-up="err-form-open">+ Catat Error</button>') + '</li>';
+  fillErrChapterOptions();
+}
+
+// Dropdown "Tautkan Bab" terfilter otomatis sesuai SubTest terpilih
+function fillErrChapterOptions() {
+  const select = $('#up-err-chapter'), sub = $('#up-err-sub')?.value;
+  if (!select) return;
+  const previous = select.value;
+  const chapters = uniData.curriculum.filter(c => c.sub === sub);
+  select.innerHTML = '<option value="">— tanpa tautan —</option>' + chapters.map(c => '<option value="' + esc(c.id) + '">' + esc(c.title) + '</option>').join('');
+  if (chapters.some(c => c.id === previous)) select.value = previous;
 }
 
 function submitErrorLog() {
@@ -792,8 +1004,11 @@ function submitErrorLog() {
     masteredAt: isMastered ? todayStr() : '',
     ts: Date.now()
   };
+  const chapterId = $('#up-err-chapter')?.value || '';
+  if (chapterId) payload.chapterId = chapterId;
   return runFirestoreAction(() =>
     addDoc(collectionRef('unipath_errors'), payload).then(() => {
+      if (isMastered && chapterId) touchChapter(chapterId);
       $('#up-err-note').value = '';
       toast(isMastered ? 'Error tersimpan ke arsip Mastered.' : 'Error dicatat! Jadwal review otomatis +3 hari.');
     }));
@@ -861,15 +1076,54 @@ const DEFAULT_CHECKLIST = [
   ['Jadwal UTBK-SNBT (pilih lokasi & sesi)', 'Jadwal Ujian']
 ];
 
+function weeklyQuotaSummary() {
+  const ws = [uniData.settings.weekStart, currentWeekStart()].sort().pop();
+  const done = itemsOfKind('log').filter(l => (l.date || '') >= ws).reduce((sum, l) => sum + Math.max(0, +l.doneCount || 0), 0);
+  const quota = uniData.settings.weeklyQuota;
+  return { ws, done, quota, left: Math.max(0, quota - done) };
+}
+
 function updateDebtPreview() {
   const targetEl = $('#up-log-target'), doneEl = $('#up-log-done');
   if (!targetEl || !doneEl) return;
+  const solvedToday = Math.max(0, parseInt(doneEl.value, 10) || 0);
+  if (uniData.settings.targetMode === 'weekly') {
+    const q = weeklyQuotaSummary();
+    $('#up-today-load').textContent = 'Kuota Pekan: ' + q.done + ' / ' + q.quota;
+    $('#up-calc-preview').textContent = 'Setoran ' + solvedToday + ' soal → sisa kuota pekan ini: ' + Math.max(0, q.left - solvedToday) + ' soal.';
+    return;
+  }
   const { debt } = calculateDebt();
   const newTarget = Math.max(0, parseInt(targetEl.value, 10) || 0);
-  const solvedToday = Math.max(0, parseInt(doneEl.value, 10) || 0);
   $('#up-today-load').textContent = 'Beban Hari Ini: ' + (debt + newTarget) + ' Soal';
   $('#up-calc-preview').textContent = 'Utang lama (' + debt + ') + target baru (' + newTarget + ') = ' + (debt + newTarget) +
     '. Dikerjakan ' + solvedToday + ' → utang terkunci besok: ' + Math.max(0, debt + newTarget - solvedToday) + ' soal.';
+}
+
+// Satu form, dua mode: Kuota Mingguan (default) / Utang Harian
+function renderTargetSoal(debtSummary) {
+  const weekly = uniData.settings.targetMode === 'weekly';
+  document.querySelectorAll('#tab-unipath [data-up="tmode"]').forEach(btn => {
+    const on = btn.dataset.tm === uniData.settings.targetMode;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  $('#up-quota-box').hidden = !weekly;
+  $('#up-quota-form').hidden = !weekly;
+  $('#up-debt-box').hidden = weekly;
+  $('#up-log-target-field').hidden = weekly;
+  if (weekly) {
+    const q = weeklyQuotaSummary();
+    const daysLeft = 7 - ((new Date().getDay() + 6) % 7); // hari tersisa pekan ini (termasuk hari ini)
+    $('#up-quota-bar').style.width = Math.min(100, Math.round(q.done / q.quota * 100)) + '%';
+    $('#up-quota-text').textContent = q.done + ' / ' + q.quota + ' soal pekan ini';
+    $('#up-quota-sub').textContent = q.left > 0
+      ? 'Sisa ' + q.left + ' soal fleksibel · ≈ ' + Math.ceil(q.left / daysLeft) + ' soal/hari untuk ' + daysLeft + ' hari tersisa'
+      : 'Kuota pekan ini tuntas! Soal berikutnya jadi bonus.';
+    const input = $('#up-quota-input');
+    if (input && document.activeElement !== input) input.value = q.quota;
+  }
+  updateDebtPreview();
 }
 
 function buildTryoutChartSvg(tryouts, targetScore) {
@@ -936,7 +1190,8 @@ function renderPreparationMap(config, debtSummary, docs) {
 
 function submitStudyLog() {
   if (!isFormValid('#up-log-form')) return;
-  const target = Math.max(0, parseInt($('#up-log-target').value, 10) || 0);
+  const weekly = uniData.settings.targetMode === 'weekly';
+  const target = weekly ? 0 : Math.max(0, parseInt($('#up-log-target').value, 10) || 0);
   const doneCount = Math.max(0, parseInt($('#up-log-done').value, 10) || 0);
   if (!target && !doneCount) return toast('Masukkan jumlah soal.', 'error');
   const debtBefore = calculateDebt().debt, debtAfter = Math.max(0, debtBefore + target - doneCount);
@@ -944,7 +1199,7 @@ function submitStudyLog() {
     addDoc(collectionRef('unipath'), { kind: 'log', date: $('#up-log-date').value || todayStr(), subject: $('#up-log-sub').value, target, doneCount, debtBefore, debtAfter, ts: Date.now() })
       .then(() => {
         $('#up-log-target').value = ''; $('#up-log-done').value = '';
-        toast(debtAfter > 0 ? 'Sisa ' + debtAfter + ' soal dikunci ke utang besok.' : 'Target tuntas tanpa utang!');
+        toast(weekly ? 'Setoran ' + doneCount + ' soal tercatat.' : debtAfter > 0 ? 'Sisa ' + debtAfter + ' soal dikunci ke utang besok.' : 'Target tuntas tanpa utang!');
       }));
 }
 
@@ -952,11 +1207,11 @@ function submitTryout() {
   if (!isFormValid('#up-to-form')) return;
   const subScores = {};
   SUBTEST_CODES.forEach(code => {
-    const val = Number(readValue('up-to-sub-' + code.toLowerCase()));
-    if (isFinite(val) && val > 0) subScores[code] = val;
+    const val = toSafeNum(readValue('up-to-sub-' + code.toLowerCase()));
+    if (val > 0) subScores[code] = val;
   });
   const subKeys = Object.keys(subScores);
-  let totalScore = Number(readValue('up-to-score'));
+  let totalScore = toSafeNum(readValue('up-to-score'));
   if (!totalScore && subKeys.length) {
     totalScore = Math.round(subKeys.reduce((sum, k) => sum + subScores[k], 0) / subKeys.length);
   }
@@ -1004,7 +1259,7 @@ function renderLinks() {
     name, url: url || 'https://www.google.com/search?q=' + encodeURIComponent(name + ' SNBT'),
     category: category || 'Platform Belajar', isSearch: !url
   }));
-  const custom = itemsOfKind('link').sort(byCreatedAt).map(link => ({ name: link.name, url: safeUrl(link.url), category: 'Link Saya', id: link.id }));
+  const custom = itemsOfKind('link').sort(byCreatedAt).map(link => ({ name: link.name, url: safeUrl(link.url) || '#', category: 'Link Saya', id: link.id }));
   $('#up-links').innerHTML = builtIn.concat(custom).map(link =>
     '<div class="up-link"><a href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer"><strong>' + esc(link.name) + '</strong>' +
     '<span class="muted">' + esc(link.category) + (link.isSearch ? ' • hasil pencarian' : '') + '</span></a>' +
@@ -1013,10 +1268,10 @@ function renderLinks() {
 
 function submitLink() {
   if (!isFormValid('#up-link-form')) return;
-  let url = readValue('up-link-url');
-  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  const checked = checkExternalUrl(readValue('up-link-url'), true);
+  if (checked.error) return toast(checked.error, 'error');
   return runFirestoreAction(() =>
-    addDoc(collectionRef('unipath'), { kind: 'link', name: readValue('up-link-name'), url, ts: Date.now() })
+    addDoc(collectionRef('unipath'), { kind: 'link', name: readValue('up-link-name'), url: checked.url, ts: Date.now() })
       .then(() => { $('#up-link-name').value = ''; $('#up-link-url').value = ''; toast('Link ditambahkan!'); }));
 }
 
@@ -1057,12 +1312,17 @@ function focusBlockAt(index, offset) {
   const editable = $('#up-note .nb[data-i="' + index + '"] .nb-in');
   if (!editable) return;
   editable.focus();
-  const textNode = editable.firstChild;
-  if (!textNode) return;
-  const range = document.createRange();
-  range.setStart(textNode, Math.min(offset == null ? textNode.length : offset, textNode.length));
-  range.collapse(true);
   const selection = getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  const textNode = editable.firstChild;
+  if (textNode && textNode.nodeType === 3) {
+    range.setStart(textNode, Math.min(offset == null ? textNode.length : offset, textNode.length));
+    range.collapse(true);
+  } else { // blok kosong / hanya <br>: tidak ada text node
+    range.selectNodeContents(editable);
+    range.collapse(false);
+  }
   selection.removeAllRanges();
   selection.addRange(range);
 }
@@ -1139,7 +1399,24 @@ function bindNoteEditorEvents() {
   });
   root.addEventListener('paste', e => {
     e.preventDefault();
-    document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s*\n\s*/g, ' '));
+    const text = ((e.clipboardData && e.clipboardData.getData('text/plain')) || '').replace(/\s*\n\s*/g, ' ');
+    if (!text) return;
+    let inserted = false;
+    try { inserted = document.execCommand('insertText', false, text); } catch (error) { inserted = false; }
+    if (inserted) return;
+    // Fallback Selection/Range bila execCommand gagal/tidak didukung
+    const selection = getSelection();
+    if (!selection || !selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const host = e.target.closest ? e.target.closest('.nb-in, [data-r]') : null;
+    if (host) host.dispatchEvent(new Event('input', { bubbles: true })); // sinkronkan model & autosave
   });
   root.addEventListener('keydown', e => {
     const cell = e.target.closest('[data-r]'), editable = e.target.closest('.nb-in');
@@ -1196,6 +1473,272 @@ function loadNoteSnapshot(snapshot) {
 }
 
 /* ==========================================================================
+   BLOK 8 — Peta Persiapan lanjutan: Roadmap, Error Breakdown, Subject Balance, Simulator, Prodi
+   ========================================================================== */
+function renderRoadmap(config) {
+  const el = $('#up-roadmap'), startInput = $('#up-roadmap-start');
+  if (startInput && document.activeElement !== startInput) startInput.value = uniData.settings.roadmapStart || '';
+  if (!DATE_RE.test(config.examDate || '')) {
+    el.innerHTML = '<p class="empty">Atur tanggal ujian di Pengaturan Target untuk mengaktifkan roadmap.</p>';
+    $('#up-roadmap-sub').textContent = '';
+    return;
+  }
+  const end = config.examDate;
+  let start = uniData.settings.roadmapStart || addDays(end, -182); // default ±6 bulan sebelum hari-H
+  if (start >= end) start = addDays(end, -182);
+  const dayMs = 864e5;
+  const total = Math.max(1, Math.round((toDate(end) - toDate(start)) / dayMs));
+  const elapsed = Math.min(total, Math.max(0, Math.round((toDate(todayStr()) - toDate(start)) / dayMs)));
+  let cumulative = 0;
+  const phases = ROADMAP_PHASES.map(([name, share], i) => {
+    const from = cumulative * total, to = (cumulative + share) * total;
+    cumulative += share;
+    return { i, name, share, from, to, fill: Math.min(100, Math.max(0, (elapsed - from) / (to - from) * 100)) };
+  });
+  const current = phases.findIndex(p => elapsed < p.to);
+  el.innerHTML = phases.map(p => {
+    const isNow = p.i === current;
+    const state = isNow ? '<span class="up-phase-now">Sekarang · sisa ' + Math.max(0, Math.ceil(p.to - elapsed)) + ' hari</span>'
+      : '<span class="up-phase-state">' + (p.fill >= 100 ? 'Selesai ✓' : 'Mendatang') + '</span>';
+    return '<div class="up-phase' + (isNow ? ' current' : '') + (p.fill >= 100 ? ' done' : '') + '" style="flex:' + (p.share * 100) + ' 1 0">' +
+      '<div class="up-phase-bar"><i style="width:' + p.fill.toFixed(0) + '%"></i></div>' +
+      '<b>' + (p.i + 1) + '. ' + esc(p.name) + '</b>' +
+      '<span class="muted num">' + formatDateId(addDays(start, Math.round(p.from))) + ' – ' + formatDateId(addDays(start, Math.round(p.to))) + '</span>' + state + '</div>';
+  }).join('');
+  $('#up-roadmap-sub').textContent = 'Mulai ' + formatDateId(start) + ' → Hari-H ' + formatDateId(end) + ' · ' + (total - elapsed) + ' hari tersisa';
+}
+
+function renderErrorBreakdown() {
+  const list = uniData.errors.filter(e => uiState.errBreakAll || e.status !== 'Mastered');
+  const counts = Object.fromEntries(ERROR_TYPES.map(type => [type, list.filter(e => e.errorType === type).length]));
+  const total = list.length, top = ERROR_TYPES.slice().sort((a, b) => counts[b] - counts[a])[0];
+  $('#up-break-toggle').textContent = uiState.errBreakAll ? 'Semua error' : 'Error aktif';
+  $('#up-err-break').innerHTML = total ? ERROR_TYPES.map(type => {
+    const pct = Math.round(counts[type] / total * 100);
+    return '<div class="up-hbar" data-type="' + type + '"><span class="up-hbar-label">' + type + '</span><span class="up-hbar-track"><i style="width:' + pct + '%"></i></span><span class="up-hbar-val num">' + counts[type] + ' · ' + pct + '%</span></div>';
+  }).join('') : '<p class="empty">Belum ada error ' + (uiState.errBreakAll ? '' : 'aktif ') + 'tercatat.</p>';
+  $('#up-err-diagnosis').textContent = total ? ERROR_DIAGNOSIS[top] : '';
+}
+
+// Aktivitas per subtes = soal selesai + 3×error + 5×bab disentuh dalam jendela hari terpilih.
+function computeBalance(days) {
+  const from = addDays(todayStr(), -(days - 1)), tally = {};
+  SUBTESTS.forEach(sub => { tally[sub.code] = { solved: 0, errors: 0, touched: 0 }; });
+  itemsOfKind('log').filter(l => (l.date || '') >= from).forEach(l => { const code = subjectCode(l.subject); if (tally[code]) tally[code].solved += Math.max(0, +l.doneCount || 0); });
+  uniData.errors.filter(e => (e.when || '') >= from).forEach(e => { if (tally[e.subtest]) tally[e.subtest].errors++; });
+  uniData.curriculum.filter(c => (c.lastTouched || '') >= from).forEach(c => { if (tally[c.sub]) tally[c.sub].touched++; });
+  return SUBTESTS.map(sub => ({ ...sub, ...tally[sub.code], points: tally[sub.code].solved + tally[sub.code].errors * 3 + tally[sub.code].touched * 5 }));
+}
+
+function renderBalance() {
+  document.querySelectorAll('#tab-unipath [data-up="balance-days"]').forEach(btn => {
+    const on = +btn.dataset.days === uiState.balanceDays;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const rows = computeBalance(uiState.balanceDays), max = Math.max(1, ...rows.map(r => r.points));
+  $('#up-balance').innerHTML = rows.map(r =>
+    '<div class="up-hbar up-bal' + (r.points === 0 ? ' blind' : '') + '" data-sub="' + r.code + '" title="' + r.solved + ' soal · ' + r.errors + ' error · ' + r.touched + ' bab disentuh">' +
+    '<span class="up-sp" data-sub="' + r.code + '">' + r.code + '</span><span class="up-hbar-track"><i style="width:' + Math.round(r.points / max * 100) + '%"></i></span>' +
+    '<span class="up-hbar-val num">' + (r.points === 0 ? 'Blind spot' : r.points + ' poin') + '</span></div>').join('');
+}
+
+function simBaseline() {
+  const latest = itemsOfKind('tryout').filter(t => t.scores && Object.keys(t.scores).length).sort(byDateDesc)[0];
+  const base = {};
+  SUBTEST_CODES.forEach(code => { base[code] = (v => v > 0 ? v : 550)(toSafeNum(latest?.scores?.[code])); });
+  return { base, sig: JSON.stringify(base) + (latest ? latest.id : '') };
+}
+
+function updateSimResult() {
+  const config = getConfig(), values = SUBTEST_CODES.map(code => uiState.sim[code]);
+  const average = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+  const gap = config.targetScore ? average - config.targetScore : null;
+  $('#up-sim-result').innerHTML = '<strong class="num">' + average + '</strong><span class="muted">proyeksi rata-rata</span>' +
+    (gap === null ? '<span class="pill">Atur target skor</span>' : gap >= 0 ? '<span class="pill good">Tembus +' + gap + '</span>' : '<span class="pill bad">Kurang ' + (-gap) + ' poin</span>');
+}
+
+// Murni di memori: 0 Firestore write. Slider hanya dibangun ulang bila baseline berubah.
+function renderSimulator() {
+  const { base, sig } = simBaseline();
+  if (uiState.simSig !== sig) {
+    uiState.sim = { ...base };
+    uiState.simSig = sig;
+    $('#up-sim-sliders').innerHTML = SUBTESTS.map(sub =>
+      '<label class="up-sim-row" data-sub="' + sub.code + '"><span class="up-sp" data-sub="' + sub.code + '">' + sub.code + '</span>' +
+      '<input type="range" min="300" max="1000" step="5" value="' + base[sub.code] + '" data-up-sim="' + sub.code + '" aria-label="Skor ' + sub.code + '">' +
+      '<output class="num">' + base[sub.code] + '</output></label>').join('');
+  }
+  updateSimResult();
+}
+
+function recentTryoutAvg() {
+  const recent = itemsOfKind('tryout').filter(t => isFinite(t.score) && +t.score > 0).sort(byDateDesc).slice(0, 3);
+  return recent.length ? Math.round(recent.reduce((a, t) => a + (+t.score), 0) / recent.length) : null;
+}
+
+function saveProdi(items) {
+  return runFirestoreAction(() => saveItemList('unipath_prodi', uniData.prodi, items));
+}
+
+function renderProdi() {
+  const avg = recentTryoutAvg();
+  const items = uniData.prodi.slice().sort((a, b) => (+a.priority || 99) - (+b.priority || 99));
+  $('#up-prodi-count').textContent = items.length ? items.length + ' pilihan' : '';
+  $('#up-prodi-avg').textContent = avg === null ? '' : 'Rata-rata 3 TO terakhir: ' + avg;
+  $('#up-prodi-list').innerHTML = items.length
+    ? '<div class="up-scroll"><div class="up-prodi-t"><div class="up-t-head up-prodi-row">' +
+      ['#', 'Jalur', 'Kampus & Prodi', 'Daya Tampung', 'Keketatan', 'Skor Aman', 'Deadline', 'Gap vs Avg TO', 'Catatan', ''].map(h => '<span>' + h + '</span>').join('') + '</div>' +
+      items.map(p => {
+        const gap = avg !== null && +p.safeScore > 0 ? avg - +p.safeScore : null;
+        return '<div class="up-prodi-row"><b class="num">' + esc(p.priority) + '</b><span class="up-track-pill" data-track="' + esc(p.track) + '">' + esc(p.track) + '</span>' +
+          '<span><b>' + esc(p.prodi) + '</b><br><span class="muted">' + esc(p.campus) + '</span></span><span class="num">' + esc(p.quota || '—') + '</span><span>' + esc(p.tightness || '—') + '</span>' +
+          '<span class="num">' + (+p.safeScore > 0 ? esc(p.safeScore) : '—') + '</span><span class="num">' + (p.deadline ? formatDateId(p.deadline) : '—') + '</span>' +
+          '<span class="num ' + (gap === null ? 'muted' : gap >= 0 ? 'pos' : 'neg') + '">' + (gap === null ? '—' : (gap >= 0 ? 'Aman +' : 'Kurang ') + Math.abs(gap)) + '</span>' +
+          '<span class="muted">' + esc(p.notes || '') + '</span>' +
+          '<span class="up-act"><button type="button" class="up-mini-act" data-up="prodi-edit" data-id="' + esc(p.id) + '">Edit</button>' +
+          '<button type="button" class="icon-btn danger" data-up="prodi-del" data-id="' + esc(p.id) + '" aria-label="Hapus pilihan">' + icon('x') + '</button></span></div>';
+      }).join('') + '</div></div>'
+    : '<p class="empty">Belum ada pilihan prodi. <button type="button" class="up-chip-btn" data-up="prodi-form-open">+ Tambah Pilihan</button></p>';
+}
+
+function resetProdiForm() {
+  uiState.prodiEditId = '';
+  ['priority', 'campus', 'prodi', 'quota', 'tight', 'safe', 'deadline', 'notes'].forEach(f => { $('#up-prodi-' + f).value = ''; });
+  $('#up-prodi-submit').textContent = 'Simpan Pilihan';
+}
+
+function submitProdi() {
+  if (!isFormValid('#up-prodi-form')) return;
+  const item = {
+    id: uiState.prodiEditId || 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    priority: toSafeNum(readValue('up-prodi-priority')) || uniData.prodi.length + 1, track: $('#up-prodi-track').value,
+    campus: readValue('up-prodi-campus'), prodi: readValue('up-prodi-prodi'), quota: readValue('up-prodi-quota'),
+    tightness: readValue('up-prodi-tight'), safeScore: toSafeNum(readValue('up-prodi-safe')),
+    deadline: $('#up-prodi-deadline').value || '', notes: readValue('up-prodi-notes')
+  };
+  const items = uiState.prodiEditId ? uniData.prodi.map(p => p.id === item.id ? item : p) : uniData.prodi.concat(item);
+  return saveProdi(items).then(() => { resetProdiForm(); toast('Pilihan prodi tersimpan!'); });
+}
+
+/* ==========================================================================
+   BLOK 9 — Arena & Misi: Streak, Boss Fight, Pendakian + XP, Badges, Vision Wall
+   ========================================================================== */
+function renderStreakCard() {
+  const streak = computeStreak(), today = todayStr();
+  let cells = '';
+  for (let i = 27; i >= 0; i--) {
+    const d = addDays(today, -i), on = streak.active.has(d);
+    cells += '<span class="up-hm' + (on ? ' on' : '') + (d === today ? ' today' : '') + '" title="' + esc(formatDateId(d) + (on ? ' · aktif' : '')) + '"></span>';
+  }
+  $('#up-streak-body').innerHTML =
+    '<div class="up-streak-stats"><div><strong class="num">' + streak.current + '</strong><span class="muted">streak saat ini</span></div>' +
+    '<div><strong class="num">' + streak.best + '</strong><span class="muted">streak terbaik</span></div></div>' +
+    '<div class="up-hm-grid" role="img" aria-label="Aktivitas 28 hari terakhir">' + cells + '</div>' +
+    '<div class="up-freeze-row"><button type="button" class="btn btn-quiet up-tool-btn" data-up="streak-freeze"' + (streak.canFreeze ? '' : ' disabled') + '>❄ Gunakan Freeze</button>' +
+    '<span class="muted">' + (streak.freezeUsed ? 'Freeze pekan ini sudah terpakai.' : streak.canFreeze ? 'Jembatani hari kemarin yang bolong (1× per pekan).' : 'Freeze aktif bila kemarin bolong setelah ada aktivitas.') + '</span></div>';
+}
+
+function getBoss() {
+  const boss = uniData.settings.bossFight || {};
+  return { title: boss.title || 'Boss Pekan Ini', metric: BOSS_METRICS[boss.metric] ? boss.metric : 'questions', target: Math.max(1, toSafeNum(boss.target) || uniData.settings.weeklyQuota || 150) };
+}
+
+function bossProgress(boss) {
+  const ws = currentWeekStart();
+  if (boss.metric === 'errors') return uniData.errors.filter(e => e.status === 'Mastered' && (e.masteredAt || '') >= ws).length;
+  if (boss.metric === 'chapters') return uniData.curriculum.filter(c => c.status === 'Kuasai' && (c.lastTouched || '') >= ws).length;
+  if (boss.metric === 'tryout') return itemsOfKind('tryout').filter(t => (t.date || '') >= ws).length;
+  return itemsOfKind('log').filter(l => (l.date || '') >= ws).reduce((sum, l) => sum + Math.max(0, +l.doneCount || 0), 0);
+}
+
+function renderBossCard() {
+  const boss = getBoss(), progress = bossProgress(boss), hp = Math.max(0, boss.target - progress);
+  const dealt = Math.min(100, Math.round(progress / boss.target * 100));
+  $('#up-boss-card').innerHTML =
+    '<div class="up-boss-head"><b>👹 ' + esc(boss.title) + '</b><span class="pill' + (hp === 0 ? ' good' : '') + '">' + (hp === 0 ? 'Boss Tumbang!' : 'HP ' + hp + ' / ' + boss.target) + '</span></div>' +
+    '<div class="up-boss-hp"><i style="width:' + (100 - dealt) + '%"></i></div>' +
+    '<p class="muted">' + BOSS_METRICS[boss.metric] + ': <b class="num">' + progress + '</b> dari ' + boss.target + ' pekan ini (sejak ' + formatDateId(currentWeekStart()) + ')</p>';
+  const form = $('#up-boss-form');
+  if (!form.contains(document.activeElement)) {
+    $('#up-boss-title').value = uniData.settings.bossFight?.title || '';
+    $('#up-boss-metric').value = boss.metric;
+    $('#up-boss-target').value = boss.target;
+  }
+}
+
+function saveBoss() {
+  if (!isFormValid('#up-boss-form')) return;
+  const next = normalizeSettings(uniData.settings);
+  next.bossFight = { title: readValue('up-boss-title'), metric: $('#up-boss-metric').value, target: Math.max(1, toSafeNum(readValue('up-boss-target')) || 1), weekStart: currentWeekStart() };
+  return saveSettings(next).then(() => { setDrawer('up-boss-form', 'up-boss-toggle', false); toast('Boss Fight diperbarui!'); });
+}
+
+function renderPendakian(xp) {
+  const finish = PENDAKIAN_POS[PENDAKIAN_POS.length - 1][2];
+  const pct = Math.min(100, Math.round(xp.total / finish * 100));
+  $('#up-progress-fill').style.width = pct + '%';
+  $('#up-hiker-pin').style.left = pct + '%';
+  $('#up-hiker-pin').textContent = (pct >= 100 ? '🏛️ ' : '🎒 ') + pct + '%';
+  $('#up-map-nodes').innerHTML = PENDAKIAN_POS.map(([label, sub, min]) =>
+    '<div class="up-node' + (xp.total >= min ? ' reached' : '') + '"><strong>' + (xp.total >= min ? '✓ ' : '○ ') + esc(label) + '</strong><span>' + esc(sub) + (min ? ' · ' + min + ' XP' : '') + '</span></div>').join('');
+  $('#up-xp-list').innerHTML = xp.parts.map(([label, value]) =>
+    '<li><span>' + esc(label) + '</span><b class="num">+' + value + ' XP</b></li>').join('') +
+    '<li class="up-xp-total"><span>Total · Lv ' + xp.level + ' ' + esc(xp.title) + '</span><b class="num">' + xp.total + ' XP</b></li>';
+}
+
+function renderBadges(xp) {
+  const streak = computeStreak(), c = xp.counts, docs = itemsOfKind('doc');
+  const sweep = SUBTEST_CODES.every(code => uniData.curriculum.some(ch => ch.sub === code && ch.status === 'Kuasai'));
+  const badges = [
+    ['🩸', 'First Blood', '1 error Mastered', c.mastered >= 1], ['✨', 'XP 500', 'Kumpulkan 500 XP', xp.total >= 500],
+    ['🔥', 'Streak 7 Hari', 'Streak terbaik ≥ 7', streak.best >= 7], ['🌋', 'Streak 30 Hari', 'Streak terbaik ≥ 30', streak.best >= 30],
+    ['💯', '100 Soal Club', '100 soal selesai', c.solved >= 100], ['⚔️', '500 Soal Warrior', '500 soal selesai', c.solved >= 500],
+    ['🎯', 'Tryout Hunter', '≥ 3 tryout tercatat', c.tryouts >= 3], ['🧩', 'Subtest Sweep', '≥ 1 bab Kuasai di 7 subtes', sweep],
+    ['📁', 'Admin Ready', 'Semua berkas selesai', docs.length > 0 && docs.every(d => d.done)], ['📓', 'Reflection Keeper', '≥ 7 refleksi malam', c.journals >= 7]
+  ];
+  const unlocked = badges.filter(b => b[3]).length;
+  $('#up-badge-count').textContent = unlocked + ' / ' + badges.length;
+  $('#up-badges').innerHTML = badges.map(([ico, name, hint, ok]) =>
+    '<div class="up-badge' + (ok ? ' on' : '') + '" title="' + esc(hint) + '"><span class="up-badge-ico">' + (ok ? ico : '🔒') + '</span><b>' + esc(name) + '</b><small class="muted">' + esc(hint) + '</small></div>').join('');
+}
+
+function renderVision(config) {
+  const url = safeUrl(uniData.settings.visionPhotoUrl), banner = $('#up-vision-banner'), hasPhoto = url !== '';
+  banner.style.backgroundImage = hasPhoto
+    ? 'linear-gradient(180deg, rgba(15,23,42,.1), rgba(15,23,42,.7)), url("' + url.replace(/["'()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()) + '")'
+    : '';
+  banner.classList.toggle('has-photo', hasPhoto);
+  $('#up-vision-campus').textContent = config.campus;
+  $('#up-vision-why').textContent = '"' + config.why + '"';
+  $('#up-vision-drop').textContent = uniData.settings.visionDropNote || 'Belum ada catatan. Tulis pengingat untuk dirimu saat skor sedang drop (klik Edit Vision).';
+  const form = $('#up-vision-form');
+  if (!form.contains(document.activeElement)) {
+    $('#up-vision-url').value = uniData.settings.visionPhotoUrl;
+    $('#up-vision-note').value = uniData.settings.visionDropNote;
+  }
+}
+
+function saveVision() {
+  const rawPhoto = readValue('up-vision-url');
+  const checked = rawPhoto ? checkExternalUrl(rawPhoto, true) : { url: '' };
+  if (checked.error) return toast(checked.error, 'error');
+  const next = normalizeSettings(uniData.settings);
+  next.visionPhotoUrl = checked.url;
+  next.visionDropNote = readValue('up-vision-note');
+  return saveSettings(next).then(() => { setDrawer('up-vision-form', 'up-vision-toggle', false); toast('Vision Wall diperbarui!'); });
+}
+
+function renderArena(config) {
+  const xp = computeXp();
+  renderStreakCard();
+  renderBossCard();
+  renderPendakian(xp);
+  renderBadges(xp);
+  renderVision(config);
+}
+
+/* ==========================================================================
    BLOK 7 — Jurnal Evaluasi (Refleksi Malam)
    ========================================================================== */
 function getAllJournals() {
@@ -1209,16 +1752,55 @@ function renderJournal(journalEntries) {
   $('#up-j-count').textContent = journalEntries.length ? journalEntries.length + ' catatan' : '';
   const section = (label, text) => text ? '<div class="up-j-sec"><span>' + label + '</span><p>' + esc(text) + '</p></div>' : '';
   $('#up-j-list').innerHTML = journalEntries.length ? journalEntries.map(entry =>
-    '<li class="up-jcard"><div class="up-jhead"><b>' + formatDateId(entry.date) + '</b>' + (entry.legacy ? '<span class="pill">Jurnal lama</span>' : '') + deleteButton(entry.col, entry.id) + '</div>' +
+    '<li class="up-jcard"><div class="up-jhead"><b>' + formatDateId(entry.date) + '</b>' + (entry.legacy ? '<span class="pill">Jurnal lama</span>' : '') +
+    (ENERGY_LEVELS[entry.energy] ? '<span class="up-energy-badge" data-e="' + entry.energy + '">' + ENERGY_LEVELS[entry.energy] + '</span>' : '') + deleteButton(entry.col, entry.id) + '</div>' +
     section('✅ Lancar / dipelajari', entry.learned) + section('🧩 Masih blank / kendala', entry.blank) + section('🎯 Fokus besok', entry.focus) + '</li>').join('')
     : '<li class="empty">Belum ada refleksi malam.</li>';
 }
 
+// Pola Energi 14 hari: bar mini per hari + kalimat pola.
+function renderEnergyPattern(journalEntries) {
+  const today = todayStr(), days = [];
+  for (let i = 13; i >= 0; i--) days.push(addDays(today, -i));
+  const byDay = {};
+  journalEntries.filter(j => ENERGY_LEVELS[j.energy]).forEach(j => { if (!byDay[j.date]) byDay[j.date] = j.energy; });
+  const height = { high: 100, mid: 62, low: 30 };
+  $('#up-energy-bars').innerHTML = days.map(d => {
+    const e = byDay[d];
+    return '<span class="up-eb' + (d === today ? ' today' : '') + '" data-e="' + (e || 'none') + '" title="' + esc(formatDateId(d) + ': ' + (e ? ENERGY_LEVELS[e] : 'tanpa tag')) + '"><i style="height:' + (e ? height[e] : 8) + '%"></i></span>';
+  }).join('');
+  const weekday = d => toDate(d).toLocaleDateString('id-ID', { weekday: 'long' });
+  const tally = level => {
+    const counts = {};
+    days.filter(d => byDay[d] === level).forEach(d => { counts[weekday(d)] = (counts[weekday(d)] || 0) + 1; });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  };
+  const high = tally('high'), low = tally('low');
+  $('#up-energy-text').textContent = high ? 'Kamu paling sering tajam di hari ' + high[0] + ' (' + high[1] + '×) — taruh sesi tersulit di sana.'
+    : low ? 'Energi paling sering turun di hari ' + low[0] + ' (' + low[1] + '×) — jadwalkan review ringan.'
+    : 'Beri tag energi di Refleksi Malam untuk melihat pola 14 harimu.';
+}
+
+function syncEnergyButtons() {
+  document.querySelectorAll('#tab-unipath [data-up="energy"]').forEach(btn => {
+    const on = btn.dataset.v === uiState.journalEnergy;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
 function submitJournal() {
   if (!isFormValid('#up-journal-form')) return;
+  const payload = { date: $('#up-j-date').value || todayStr(), learned: readValue('up-j-learned'), blank: readValue('up-j-blank'), focus: readValue('up-j-focus-in'), ts: Date.now() };
+  if (uiState.journalEnergy) payload.energy = uiState.journalEnergy;
   return runFirestoreAction(() =>
-    addDoc(collectionRef('unipath_journal'), { date: $('#up-j-date').value || todayStr(), learned: readValue('up-j-learned'), blank: readValue('up-j-blank'), focus: readValue('up-j-focus-in'), ts: Date.now() })
-      .then(() => { ['learned', 'blank', 'focus-in'].forEach(field => { $('#up-j-' + field).value = ''; }); toast('Refleksi malam tersimpan!'); }));
+    addDoc(collectionRef('unipath_journal'), payload).then(() => {
+      ['learned', 'blank', 'focus-in'].forEach(field => { $('#up-j-' + field).value = ''; });
+      document.querySelectorAll('#tab-unipath [data-up-sd]').forEach(box => { box.checked = false; });
+      uiState.journalEnergy = '';
+      syncEnergyButtons();
+      toast('Refleksi malam tersimpan!');
+    }));
 }
 
 /* ==========================================================================
@@ -1227,18 +1809,26 @@ function submitJournal() {
 function renderAll() {
   const config = getConfig(), debtSummary = calculateDebt();
   const docs = itemsOfKind('doc').sort(byCreatedAt), journalEntries = getAllJournals();
-  renderHeader(config, debtSummary, docs, journalEntries);
+  renderHeader(config, debtSummary);
   renderTodayStrip();
   renderScheduleBoard();
   renderCurriculum();
   renderErrors();
   renderWeeks();
+  renderRoadmap(config);
   renderPreparationMap(config, debtSummary, docs);
+  renderTargetSoal(debtSummary);
+  renderErrorBreakdown();
+  renderBalance();
+  renderSimulator();
+  renderProdi();
+  renderArena(config);
   renderJournal(journalEntries);
+  renderEnergyPattern(journalEntries);
   renderLinks();
 }
 
-const UNIPATH_PANES = ['hub', 'map', 'journal'];
+const UNIPATH_PANES = ['hub', 'map', 'arena', 'journal'];
 function setActivePane(pane) {
   UNIPATH_PANES.forEach(name => {
     $('#up-p-' + name).hidden = name !== pane;
@@ -1257,7 +1847,10 @@ export function initUniPath() {
     ['#up-journal-form', submitJournal],
     ['#up-link-form', submitLink],
     ['#up-cur-bulk-form', submitCurriculumBulk],
-    ['#up-err-form', submitErrorLog]
+    ['#up-err-form', submitErrorLog],
+    ['#up-prodi-form', submitProdi],
+    ['#up-boss-form', saveBoss],
+    ['#up-vision-form', saveVision]
   ];
   formActions.forEach(([selector, handler]) => {
     const form = $(selector);
@@ -1277,7 +1870,11 @@ export function initUniPath() {
   // Delegasi klik tunggal di #tab-unipath
   section.addEventListener('click', e => {
     const el = e.target.closest('[data-up]');
-    if (!el) { if (slashMenu && !e.target.closest('#up-slash')) showSlashMenu(null); return; }
+    if (!el) {
+      if (slashMenu && !e.target.closest('#up-slash')) showSlashMenu(null);
+      if (uiState.preStudyOpen && !e.target.closest('.up-pop')) { uiState.preStudyOpen = false; renderTodayStrip(); }
+      return;
+    }
     const action = el.dataset.up, id = el.dataset.id;
 
     if (action === 'tab') {
@@ -1351,7 +1948,7 @@ export function initUniPath() {
       saveCurriculum(next).then(() => toast('Bab dihapus'));
     } else if (action === 'cur-rev') {
       const next = uniData.curriculum.map(c => c.id === id
-        ? { ...c, status: 'Kuasai', nextReviewDate: '' }
+        ? { ...c, status: 'Kuasai', nextReviewDate: '', lastTouched: todayStr() }
         : c);
       saveCurriculum(next).then(() => toast('Bab dikuasai!'));
     } else if (action === 'err-kind') {
@@ -1366,6 +1963,7 @@ export function initUniPath() {
     } else if (action === 'err-srs') {
       const err = uniData.errors.find(x => x.id === id);
       if (!err) return;
+      if (err.chapterId) touchChapter(err.chapterId);
       const stage = Number(err.reviewStage) || 0;
       const op = el.dataset.op;
       const update = op === 'pass'
@@ -1375,6 +1973,76 @@ export function initUniPath() {
         : { status: 'Not Understood', reviewStage: 0, nextReviewDate: addDays(todayStr(), 3), masteredAt: '' };
       runFirestoreAction(() => updateDoc(doc(db, 'unipath_errors', id), update)
         .then(() => toast(op === 'pass' ? (stage >= 1 ? 'Mantap! Masuk arsip Mastered.' : 'Lanjut tahap 2: review +7 hari.') : 'Dijadwalkan ulang +3 hari.')));
+    } else if (action === 'tmode') {
+      const next = normalizeSettings(uniData.settings);
+      next.targetMode = el.dataset.tm === 'daily' ? 'daily' : 'weekly';
+      saveSettings(next);
+    } else if (action === 'quota-save') {
+      const value = toSafeNum(readValue('up-quota-input'));
+      if (!(value > 0)) return toast('Kuota harus lebih dari 0.', 'error');
+      const next = normalizeSettings(uniData.settings);
+      next.weeklyQuota = Math.round(value);
+      saveSettings(next).then(() => toast('Kuota mingguan: ' + next.weeklyQuota + ' soal'));
+    } else if (action === 'prestudy-toggle') {
+      uiState.preStudyOpen = !uiState.preStudyOpen;
+      renderTodayStrip();
+    } else if (action === 'streak-freeze') {
+      const streak = computeStreak();
+      if (!streak.canFreeze) return;
+      const next = normalizeSettings(uniData.settings);
+      next.streakFreezeUsedWeek = currentWeekStart();
+      next.streakFreezeDate = addDays(todayStr(), -1);
+      saveSettings(next).then(() => toast('Freeze dipakai — streak aman!'));
+    } else if (action === 'boss-form-toggle') {
+      toggleDrawer('up-boss-form', 'up-boss-toggle');
+    } else if (action === 'vision-toggle') {
+      toggleDrawer('up-vision-form', 'up-vision-toggle');
+    } else if (action === 'roadmap-save' || action === 'roadmap-clear') {
+      const next = normalizeSettings(uniData.settings);
+      next.roadmapStart = action === 'roadmap-save' ? ($('#up-roadmap-start').value || '') : '';
+      saveSettings(next).then(() => toast('Roadmap diperbarui'));
+    } else if (action === 'balance-days') {
+      uiState.balanceDays = +el.dataset.days === 30 ? 30 : 7;
+      renderBalance();
+    } else if (action === 'breakdown-toggle') {
+      uiState.errBreakAll = !uiState.errBreakAll;
+      renderErrorBreakdown();
+    } else if (action === 'sim-reset') {
+      uiState.simSig = '';
+      renderSimulator();
+    } else if (action === 'prodi-form-toggle') {
+      toggleDrawer('up-prodi-form', 'up-prodi-toggle');
+    } else if (action === 'prodi-form-open') {
+      setDrawer('up-prodi-form', 'up-prodi-toggle', true);
+    } else if (action === 'prodi-edit') {
+      const p = uniData.prodi.find(x => x.id === id);
+      if (!p) return;
+      uiState.prodiEditId = p.id;
+      $('#up-prodi-priority').value = p.priority; $('#up-prodi-track').value = p.track; $('#up-prodi-campus').value = p.campus;
+      $('#up-prodi-prodi').value = p.prodi; $('#up-prodi-quota').value = p.quota || ''; $('#up-prodi-tight').value = p.tightness || '';
+      $('#up-prodi-safe').value = p.safeScore || ''; $('#up-prodi-deadline').value = p.deadline || ''; $('#up-prodi-notes').value = p.notes || '';
+      $('#up-prodi-submit').textContent = 'Update Pilihan';
+      setDrawer('up-prodi-form', 'up-prodi-toggle', true);
+    } else if (action === 'prodi-del') {
+      saveProdi(uniData.prodi.filter(p => p.id !== id)).then(() => toast('Pilihan dihapus'));
+    } else if (action === 'tryout-form-toggle') {
+      toggleDrawer('up-to-form', 'up-to-toggle');
+    } else if (action === 'doc-form-toggle') {
+      toggleDrawer('up-doc-form', 'up-doc-toggle');
+    } else if (action === 'cur-touch') {
+      touchChapter(id);
+    } else if (action === 'chap-errors') {
+      uiState.errChapterFilter = id;
+      uiState.errShowMastered = true;
+      setActivePane('hub');
+      renderErrors();
+      $('#up-error-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (action === 'err-chap-clear') {
+      uiState.errChapterFilter = '';
+      renderErrors();
+    } else if (action === 'energy') {
+      uiState.journalEnergy = uiState.journalEnergy === el.dataset.v ? '' : el.dataset.v;
+      syncEnergyButtons();
     } else if (action === 'cmd') {
       applySlashCommand(el.dataset.k);
     } else if (action === 't') {
@@ -1403,9 +2071,14 @@ export function initUniPath() {
       const id = t.dataset.upCurStatus;
       const status = t.value;
       const next = uniData.curriculum.map(c => c.id === id
-        ? { ...c, status, nextReviewDate: status === 'Review' ? addDays(todayStr(), 3) : '' }
+        ? { ...c, status, nextReviewDate: status === 'Review' ? addDays(todayStr(), 3) : '', lastTouched: status === 'Belum' ? (c.lastTouched || '') : todayStr() }
         : c);
       saveCurriculum(next).then(() => { if (status === 'Review') toast('Review dijadwalkan +3 hari.'); });
+    } else if (t.matches('[data-up-pre]')) {
+      uiState.preStudyChecks[+t.dataset.upPre] = t.checked;
+      renderTodayStrip();
+    } else if (t.id === 'up-err-sub') {
+      fillErrChapterOptions();
     } else if (t.matches('[data-up-err-type]')) {
       runFirestoreAction(() => updateDoc(doc(db, 'unipath_errors', t.dataset.upErrType), { errorType: t.value }));
     } else if (t.matches('[data-up-err-status]')) {
@@ -1414,12 +2087,21 @@ export function initUniPath() {
       const patch = isMastered
         ? { status, reviewStage: 2, nextReviewDate: '', masteredAt: todayStr() }
         : { status, reviewStage: 0, nextReviewDate: addDays(todayStr(), 3), masteredAt: '' };
+      const errRow = uniData.errors.find(x => x.id === t.dataset.upErrStatus);
+      if (isMastered && errRow?.chapterId) touchChapter(errRow.chapterId);
       runFirestoreAction(() => updateDoc(doc(db, 'unipath_errors', t.dataset.upErrStatus), patch));
     }
   });
 
   // Mode Edit Jadwal: setiap ketikan masuk draft & menyinkronkan Briefing Hari Ini secara real-time
-  section.addEventListener('input', e => { if (e.target.matches('[data-up-ed]')) applyScheduleEdit(e.target); });
+  section.addEventListener('input', e => {
+    if (e.target.matches('[data-up-ed]')) applyScheduleEdit(e.target);
+    else if (e.target.matches('[data-up-sim]')) {
+      uiState.sim[e.target.dataset.upSim] = +e.target.value;
+      e.target.nextElementSibling.textContent = e.target.value;
+      updateSimResult();
+    }
+  });
 
   // Simpan inline note saat menekan Enter lalu lepas fokus
   section.addEventListener('keydown', e => {
@@ -1432,6 +2114,7 @@ export function initUniPath() {
   let savedPane; try { savedPane = localStorage.getItem('tracksite.upTab'); } catch (e) {}
   setActivePane(UNIPATH_PANES.includes(savedPane) ? savedPane : 'hub');
   bindNoteEditorEvents();
+  syncEnergyButtons();
 
   clearInterval(liveTimer);
   liveTimer = setInterval(updateLiveHighlight, 60000);
@@ -1457,23 +2140,25 @@ export function startUniPath() {
   onSnapshot(doc(db, 'settings', 'unipath'), snapshot => {
     uniData.settings = normalizeSettings(snapshot.exists() ? snapshot.data() : null);
     publishData('unipath_settings', uniData.settings);
-    renderTodayStrip();
-    renderScheduleBoard();
+    renderAll();
   }, onErr('settings/unipath'));
 
   onSnapshot(doc(db, 'settings', 'unipath_curriculum'), snapshot => {
     const raw = snapshot.exists() ? snapshot.data().items : [];
     uniData.curriculum = Array.isArray(raw) ? raw : [];
-    renderTodayStrip();
-    renderCurriculum();
+    renderAll();
   }, onErr('settings/unipath_curriculum'));
+
+  onSnapshot(doc(db, 'settings', 'unipath_prodi'), snapshot => {
+    const raw = snapshot.exists() ? snapshot.data().items : [];
+    uniData.prodi = Array.isArray(raw) ? raw : [];
+    renderProdi();
+  }, onErr('settings/unipath_prodi'));
 
   onSnapshot(collectionRef('unipath_errors'), snapshot => {
     uniData.errors = snapshotToList(snapshot);
     publishData('unipath_errors', uniData.errors);
-    renderTodayStrip();
-    renderErrors();
-    renderSubtestRadar(getConfig(), itemsOfKind('tryout').filter(t => isFinite(t.score)).sort(byDateDesc).reverse());
+    renderAll();
   }, onErr('unipath_errors'));
 
   onSnapshot(collectionRef('unipath_weeks'), snapshot => {

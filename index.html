@@ -512,21 +512,19 @@
         <p>Pendamping terpadu Road TO UGM: rutinitas tetap, fokus harian, kurikulum, dan log evaluasi SNBT.</p>
       </header>
 
-      <!-- Peta Jalur Pendakian Interaktif -->
-      <div class="panel up-map">
+      <!-- Header Global: target kampus, level & XP, streak -->
+      <div class="panel up-map up-gh">
         <div class="up-map-head">
           <div>
             <h2 id="up-campus-display">Target: S1 Akuntansi — UGM</h2>
-            <p id="up-why-display">"Disiplin hari ini adalah tiket menuju gerbang kampus impian."</p>
+            <p id="up-why-display"></p>
           </div>
-          <span class="up-rank" id="up-rank-badge">Level 1: Calon Petualang</span>
+          <span class="up-rank" id="up-rank-badge">Lv 1 · Calon Petualang</span>
         </div>
-        <div class="up-track-wrap">
-          <div class="up-bar-bg">
-            <div class="up-bar-fill" id="up-progress-fill" style="width:0%"></div>
-            <div class="up-hiker" id="up-hiker-pin" style="left:0%">🎒 0%</div>
-          </div>
-          <div class="up-nodes" id="up-map-nodes"></div>
+        <div class="up-xp-row">
+          <div class="up-xp-bar" role="progressbar" aria-label="XP menuju level berikutnya"><i id="up-xp-fill" style="width:0%"></i></div>
+          <span class="up-xp-text num" id="up-xp-text">0 / 250 XP</span>
+          <span class="pill up-streak-pill" id="up-streak-pill">🔥 0 hari</span>
         </div>
       </div>
 
@@ -550,6 +548,7 @@
       <div class="up-tabs" role="tablist" aria-label="Bagian UniPath">
         <button type="button" role="tab" data-up="tab" data-uptab="hub">📚 Study Hub</button>
         <button type="button" role="tab" data-up="tab" data-uptab="map">🧭 Peta Persiapan</button>
+        <button type="button" role="tab" data-up="tab" data-uptab="arena">🏆 Arena & Misi</button>
         <button type="button" role="tab" data-up="tab" data-uptab="journal">🌙 Jurnal Evaluasi</button>
       </div>
 
@@ -636,6 +635,7 @@
             <div class="up-err-r2">
               <div class="field"><label for="up-err-note">Keterangan Salah</label>
                 <input id="up-err-note" type="text" maxlength="240" placeholder="Salah tanda negatif di pertidaksamaan kuadrat / salah tafsir paragraf 2..." required></div>
+              <div class="field"><label for="up-err-chapter">Tautkan Bab</label><select id="up-err-chapter"><option value="">— tanpa tautan —</option></select></div>
               <button type="button" class="btn" data-submit>Simpan</button>
             </div>
           </form>
@@ -674,42 +674,48 @@
         </div>
       </div>
 
-      <!-- TAB 2: PETA PERSIAPAN -->
+      <!-- TAB 2: PETA PERSIAPAN (Strategi, Analitik Skor & Jalur PTN) -->
       <div id="up-p-map" role="tabpanel" hidden>
-        <!-- Peta Kekuatan 7 Subtes SNBT -->
         <div class="panel up-sec-gap">
-          <div class="list-head">
-            <div>
-              <h2>Peta Kekuatan 7 Subtes SNBT</h2>
-              <p class="muted">Dihitung otomatis dari rincian skor Try Out dibanding Target Skor Aman, lengkap dengan pola Error Log.</p>
+          <div class="list-head"><div><h2>Roadmap 4 Fase</h2><p class="muted" id="up-roadmap-sub"></p></div></div>
+          <div class="up-roadmap" id="up-roadmap"></div>
+          <details class="up-set-details">
+            <summary>Atur Fase</summary>
+            <div class="up-inline-form">
+              <div class="field"><label for="up-roadmap-start">Tanggal mulai roadmap</label><input id="up-roadmap-start" type="date"></div>
+              <button type="button" class="btn up-tool-btn" data-up="roadmap-save">Simpan</button>
+              <button type="button" class="btn btn-quiet up-tool-btn" data-up="roadmap-clear">Pakai Default</button>
             </div>
-          </div>
-          <div class="up-radar-insight" id="up-radar-insight"></div>
-          <div class="up-radar-grid" id="up-subtest-radar"></div>
+          </details>
         </div>
 
-        <div class="up-two">
-          <div class="up-col">
-            <div class="panel">
-              <div class="list-head"><h2>Target Soal Harian</h2><span class="pill" id="up-today-load">Beban Hari Ini: 0 Soal</span></div>
-              <div class="up-debt-banner" id="up-debt-box"><div><b style="font-size:12.5px">Utang Belajar (Terkunci)</b><div class="muted" id="up-debt-desc"></div></div><strong class="num" id="up-debt-num">0 Soal</strong></div>
-              <form class="form-stack" id="up-log-form">
-                <div class="field"><label for="up-log-date">Tanggal</label><input id="up-log-date" type="date" required></div>
-                <div class="field"><label for="up-log-sub">Subtes</label><select id="up-log-sub"><option>Penalaran Umum (PU)</option><option>Pengetahuan & Pemahaman Umum (PPU)</option><option>Pemahaman Bacaan & Menulis (PBM)</option><option>Pengetahuan Kuantitatif (PK)</option><option>Literasi B. Indonesia (LBI)</option><option>Literasi B. Inggris (LBE)</option><option>Penalaran Matematika (PM)</option><option>Matematika Lanjutan</option><option>Ekonomi / TKA</option></select></div>
-                <div class="field"><label for="up-log-target">Target baru (soal)</label><input id="up-log-target" type="number" min="0" step="1" required></div>
-                <div class="field"><label for="up-log-done">Berhasil dikerjakan (soal)</label><input id="up-log-done" type="number" min="0" step="1" required></div>
-                <p class="hint full" id="up-calc-preview"></p>
-                <button type="button" class="btn full" data-submit>Catat & Kunci Akumulasi</button>
-              </form>
-              <div class="list-head" style="margin-top:16px"><h2>Riwayat Soal</h2><span class="muted" id="up-log-count"></span></div>
-              <ul class="up-list" id="up-log-list"></ul>
+        <div class="up-row2 up-sec-gap">
+          <div class="panel">
+            <div class="list-head"><div><h2>Peta Kekuatan 7 Subtes</h2><p class="muted">Dari rincian skor Try Out vs Target Skor Aman + pola Error Log.</p></div></div>
+            <div class="up-radar-insight" id="up-radar-insight"></div>
+            <div class="up-radar-grid" id="up-subtest-radar"></div>
+          </div>
+          <div class="panel">
+            <div class="list-head"><h2>Error Breakdown</h2><button type="button" class="up-chip-btn" id="up-break-toggle" data-up="breakdown-toggle">Error aktif</button></div>
+            <div id="up-err-break"></div>
+            <p class="up-diagnosis" id="up-err-diagnosis"></p>
+            <div class="list-head" style="margin-top:18px"><h2>Subject Balance</h2>
+              <div class="up-seg" role="group" aria-label="Rentang hari">
+                <button type="button" data-up="balance-days" data-days="7">7 Hari</button>
+                <button type="button" data-up="balance-days" data-days="30">30 Hari</button>
+              </div>
             </div>
+            <div id="up-balance"></div>
+          </div>
+        </div>
 
-            <div class="panel">
-              <div class="list-head"><h2>Tryout Menuju Target</h2></div>
-              <div class="up-mini-row" id="up-to-stats"></div>
-              <div id="up-to-chart"></div>
-              <form class="form-stack" id="up-to-form" style="margin-top:12px">
+        <div class="up-row2 up-sec-gap">
+          <div class="panel">
+            <div class="list-head"><h2>Tryout Menuju Target</h2>
+              <button type="button" class="btn btn-quiet up-tool-btn" id="up-to-toggle" data-up="tryout-form-toggle" aria-expanded="false">+ Catat Tryout</button></div>
+            <div class="up-mini-row" id="up-to-stats"></div>
+            <div id="up-to-chart"></div>
+            <form class="form-stack" id="up-to-form" style="margin:12px 0" hidden>
                 <div class="field"><label for="up-to-date">Tanggal</label><input id="up-to-date" type="date" required></div>
                 <div class="field"><label for="up-to-score">Skor total (auto jika isi subtes)</label><input id="up-to-score" type="number" min="0" step="1" placeholder="misal: 645"></div>
                 <div class="field full"><label for="up-to-name">Nama tryout / platform</label><input id="up-to-name" type="text" maxlength="80" placeholder="misal: Tryout Pahamify #3" required></div>
@@ -727,39 +733,178 @@
                 </details>
                 <button type="button" class="btn full" data-submit>Simpan Skor</button>
               </form>
-              <ul class="up-list" id="up-to-list"></ul>
+            <ul class="up-list" id="up-to-list"></ul>
+          </div>
+          <div class="panel">
+            <div class="list-head"><div><h2>What-If Score Simulator</h2><p class="muted">Geser skor tiap subtes — murni simulasi, tidak disimpan.</p></div>
+              <button type="button" class="up-chip-btn" data-up="sim-reset" aria-pressed="false">Reset Baseline</button></div>
+            <div class="up-sim-result" id="up-sim-result"></div>
+            <div class="up-sim-sliders" id="up-sim-sliders"></div>
+          </div>
+        </div>
+
+        <div class="up-row2">
+          <div class="up-col">
+            <div class="panel">
+              <div class="list-head"><h2>Target Soal</h2>
+                <div class="up-head-acts">
+                  <div class="up-seg" role="group" aria-label="Mode target soal">
+                    <button type="button" data-up="tmode" data-tm="weekly">Kuota Mingguan</button>
+                    <button type="button" data-up="tmode" data-tm="daily">Utang Harian</button>
+                  </div>
+                  <span class="pill" id="up-today-load"></span>
+                </div>
+              </div>
+              <div class="up-quota" id="up-quota-box">
+                <b class="num" id="up-quota-text"></b>
+                <div class="up-quota-track"><i id="up-quota-bar"></i></div>
+                <p class="muted" id="up-quota-sub"></p>
+              </div>
+              <div class="up-inline-form" id="up-quota-form">
+                <div class="field"><label for="up-quota-input">Kuota soal / pekan</label><input id="up-quota-input" type="number" min="1" step="1"></div>
+                <button type="button" class="btn btn-quiet up-tool-btn" data-up="quota-save">Simpan Kuota</button>
+              </div>
+              <div class="up-debt-banner" id="up-debt-box"><div><b style="font-size:12.5px">Utang Belajar (Terkunci)</b><div class="muted" id="up-debt-desc"></div></div><strong class="num" id="up-debt-num">0 Soal</strong></div>
+              <form class="form-stack" id="up-log-form">
+                <div class="field"><label for="up-log-date">Tanggal</label><input id="up-log-date" type="date" required></div>
+                <div class="field"><label for="up-log-sub">Subtes</label><select id="up-log-sub"><option>Penalaran Umum (PU)</option><option>Pengetahuan & Pemahaman Umum (PPU)</option><option>Pemahaman Bacaan & Menulis (PBM)</option><option>Pengetahuan Kuantitatif (PK)</option><option>Literasi B. Indonesia (LBI)</option><option>Literasi B. Inggris (LBE)</option><option>Penalaran Matematika (PM)</option><option>Matematika Lanjutan</option><option>Ekonomi / TKA</option></select></div>
+                <div class="field" id="up-log-target-field"><label for="up-log-target">Target baru (soal)</label><input id="up-log-target" type="number" min="0" step="1" required></div>
+                <div class="field"><label for="up-log-done">Berhasil dikerjakan (soal)</label><input id="up-log-done" type="number" min="0" step="1" required></div>
+                <p class="hint full" id="up-calc-preview"></p>
+                <button type="button" class="btn full" data-submit>Catat & Kunci Akumulasi</button>
+              </form>
+              <div class="list-head" style="margin-top:16px"><h2>Riwayat Soal</h2><span class="muted" id="up-log-count"></span></div>
+              <ul class="up-list" id="up-log-list"></ul>
             </div>
           </div>
-
-          <div class="panel">
-            <div class="list-head"><h2>Admission Checklist</h2><span class="pill" id="up-doc-prog">0 / 0 siap</span></div>
-            <button type="button" class="btn btn-quiet" id="up-seed-docs" style="min-height:34px;padding:0 12px;font-size:13px;margin-bottom:12px">+ Muat Berkas Standar</button>
-            <form class="form-stack" id="up-doc-form" style="margin-bottom:12px">
+          <div class="up-col">
+            <div class="panel">
+              <div class="list-head"><div><h2>Matriks Rasionalisasi Prodi</h2><p class="muted" id="up-prodi-avg"></p></div>
+                <div class="up-head-acts"><span class="pill" id="up-prodi-count"></span>
+                  <button type="button" class="btn btn-quiet up-tool-btn" id="up-prodi-toggle" data-up="prodi-form-toggle" aria-expanded="false">+ Tambah Pilihan</button></div></div>
+              <div id="up-prodi-list"></div>
+              <form class="up-prodi-form" id="up-prodi-form" hidden>
+                <div class="field"><label for="up-prodi-priority">Prioritas</label><input id="up-prodi-priority" type="number" min="1" step="1" placeholder="1"></div>
+                <div class="field"><label for="up-prodi-track">Jalur</label><select id="up-prodi-track"><option>SNBT</option><option>Mandiri</option></select></div>
+                <div class="field"><label for="up-prodi-campus">Kampus</label><input id="up-prodi-campus" type="text" maxlength="60" required placeholder="UGM"></div>
+                <div class="field"><label for="up-prodi-prodi">Prodi</label><input id="up-prodi-prodi" type="text" maxlength="60" required placeholder="S1 Akuntansi"></div>
+                <div class="field"><label for="up-prodi-quota">Daya Tampung</label><input id="up-prodi-quota" type="text" maxlength="30" placeholder="mis. 60 kursi"></div>
+                <div class="field"><label for="up-prodi-tight">Keketatan</label><input id="up-prodi-tight" type="text" maxlength="30" placeholder="mis. 6%"></div>
+                <div class="field"><label for="up-prodi-safe">Skor Aman</label><input id="up-prodi-safe" type="number" min="0" step="1"></div>
+                <div class="field"><label for="up-prodi-deadline">Deadline</label><input id="up-prodi-deadline" type="date"></div>
+                <div class="field up-prodi-wide"><label for="up-prodi-notes">Catatan</label><input id="up-prodi-notes" type="text" maxlength="160"></div>
+                <button type="button" class="btn" id="up-prodi-submit" data-submit>Simpan Pilihan</button>
+              </form>
+            </div>
+            <div class="panel">
+              <div class="list-head"><h2>Admission Checklist</h2>
+                <div class="up-head-acts"><span class="pill" id="up-doc-prog">0 / 0 siap</span>
+                  <button type="button" class="btn btn-quiet up-tool-btn" id="up-doc-toggle" data-up="doc-form-toggle" aria-expanded="false">+ Tambah Berkas</button></div></div>
+              <button type="button" class="btn btn-quiet up-tool-btn" id="up-seed-docs" style="margin-bottom:12px">+ Muat Berkas Standar</button>
+              <form class="form-stack" id="up-doc-form" style="margin-bottom:12px" hidden>
               <div class="field"><label for="up-doc-title">Berkas / tugas birokrasi</label><input id="up-doc-title" type="text" maxlength="100" required></div>
               <div class="field"><label for="up-doc-cat">Kategori</label><select id="up-doc-cat"><option>Akun & Pendaftaran</option><option>Prestasi & Portofolio</option><option>Rapor & Ijazah</option><option>Jadwal Ujian</option></select></div>
               <button type="button" class="btn full" data-submit>Tambah ke Checklist</button>
             </form>
-            <div id="up-doc-list"></div>
+              <div id="up-doc-list"></div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- TAB 3: JURNAL EVALUASI -->
-      <div id="up-p-journal" class="split" role="tabpanel" hidden>
-        <form class="panel" id="up-journal-form">
-          <h2>Refleksi Malam</h2>
-          <div class="up-fokus" id="up-j-focus"></div>
-          <div class="form-stack">
-            <div class="field full"><label for="up-j-date">Tanggal</label><input id="up-j-date" type="date" required></div>
-            <div class="field full"><label for="up-j-learned">Apa yang lancar / dipelajari hari ini?</label><textarea id="up-j-learned" rows="3" maxlength="500" required></textarea></div>
-            <div class="field full"><label for="up-j-blank">Materi yang masih nge-blank / kendala</label><textarea id="up-j-blank" rows="3" maxlength="500" required></textarea></div>
-            <div class="field full"><label for="up-j-focus-in">1 fokus utama besok</label><input id="up-j-focus-in" type="text" maxlength="140" required></div>
-            <button type="button" class="btn full" data-submit>Simpan Refleksi</button>
+      <!-- TAB 3: ARENA & MISI (Konsistensi, Gamifikasi & Visi) -->
+      <div id="up-p-arena" role="tabpanel" hidden>
+        <div class="up-row2 up-sec-gap">
+          <div class="panel">
+            <div class="list-head"><h2>Study Streak</h2><span class="muted">28 hari terakhir</span></div>
+            <div id="up-streak-body"></div>
           </div>
-        </form>
+          <div class="panel">
+            <div class="list-head"><h2>Weekly Boss Fight</h2>
+              <button type="button" class="btn btn-quiet up-tool-btn" id="up-boss-toggle" data-up="boss-form-toggle" aria-expanded="false">Atur Boss Fight</button></div>
+            <div id="up-boss-card"></div>
+            <form class="up-inline-form up-boss-form" id="up-boss-form" hidden>
+              <div class="field"><label for="up-boss-title">Nama Boss</label><input id="up-boss-title" type="text" maxlength="80" placeholder="Boss Pekan Ini"></div>
+              <div class="field"><label for="up-boss-metric">Metrik</label>
+                <select id="up-boss-metric"><option value="questions">Soal selesai</option><option value="errors">Error Mastered</option><option value="chapters">Bab Kuasai</option><option value="tryout">Tryout selesai</option></select></div>
+              <div class="field"><label for="up-boss-target">Target</label><input id="up-boss-target" type="number" min="1" step="1" required></div>
+              <button type="button" class="btn" data-submit>Simpan</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="up-row2 up-sec-gap">
+          <div class="panel">
+            <div class="list-head"><h2>Peta Jalur Pendakian</h2></div>
+            <div class="up-track-wrap">
+              <div class="up-bar-bg">
+                <div class="up-bar-fill" id="up-progress-fill" style="width:0%"></div>
+                <div class="up-hiker" id="up-hiker-pin" style="left:0%">🎒 0%</div>
+              </div>
+              <div class="up-nodes" id="up-map-nodes"></div>
+            </div>
+            <h3 class="up-cat">Rincian XP Otomatis</h3>
+            <ul class="up-xp-list" id="up-xp-list"></ul>
+          </div>
+          <div class="panel">
+            <div class="list-head"><h2>Milestone Badges</h2><span class="pill" id="up-badge-count">0 / 10</span></div>
+            <div class="up-badges" id="up-badges"></div>
+          </div>
+        </div>
+
         <div class="panel">
-          <div class="list-head"><h2>Riwayat Refleksi</h2><span class="muted" id="up-j-count"></span></div>
-          <ul class="up-jlist" id="up-j-list"></ul>
+          <div class="list-head"><h2>Motivation & Vision Wall</h2>
+            <button type="button" class="btn btn-quiet up-tool-btn" id="up-vision-toggle" data-up="vision-toggle" aria-expanded="false">Edit Vision</button></div>
+          <div class="up-vision-banner" id="up-vision-banner">
+            <span class="up-eyebrow">Target Impian</span>
+            <h3 id="up-vision-campus"></h3>
+            <p id="up-vision-why"></p>
+          </div>
+          <div class="up-drop-note"><b>📌 Baca Saat Skor Drop</b><p id="up-vision-drop"></p></div>
+          <form class="up-inline-form up-vision-form" id="up-vision-form" hidden>
+            <div class="field up-prodi-wide"><label for="up-vision-url">URL foto banner kampus (opsional)</label><input id="up-vision-url" type="text" placeholder="https://..."></div>
+            <div class="field up-prodi-wide"><label for="up-vision-note">Catatan "Baca Saat Skor Drop"</label><textarea id="up-vision-note" rows="3" maxlength="400"></textarea></div>
+            <button type="button" class="btn" data-submit>Simpan Vision</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 4: JURNAL EVALUASI (Ritual Tutup Hari & Pola Energi) -->
+      <div id="up-p-journal" role="tabpanel" hidden>
+        <div class="panel up-sec-gap" id="up-energy-card">
+          <div class="list-head"><h2>Pola Energi 14 Hari</h2></div>
+          <div class="up-energy-bars" id="up-energy-bars"></div>
+          <p class="muted" id="up-energy-text"></p>
+        </div>
+        <div class="split">
+          <form class="panel" id="up-journal-form">
+            <h2>Refleksi Malam</h2>
+            <div class="up-fokus" id="up-j-focus"></div>
+            <div class="up-shutdown">
+              <span class="up-eyebrow">Shutdown Checklist</span>
+              <label><input type="checkbox" data-up-sd="0"> Cek jadwal besok</label>
+              <label><input type="checkbox" data-up-sd="1"> Tutup tab/materi belajar</label>
+              <label><input type="checkbox" data-up-sd="2"> Tulis 1 fokus besok</label>
+            </div>
+            <div class="form-stack">
+              <div class="field full"><label for="up-j-date">Tanggal</label><input id="up-j-date" type="date" required></div>
+              <div class="field full"><label>Tag Energi</label>
+                <div class="up-energy-pills" role="group" aria-label="Tag energi">
+                  <button type="button" data-up="energy" data-v="high" aria-pressed="false">⚡ Tinggi</button>
+                  <button type="button" data-up="energy" data-v="mid" aria-pressed="false">⚖️ Sedang</button>
+                  <button type="button" data-up="energy" data-v="low" aria-pressed="false">🪫 Lelah</button>
+                </div>
+              </div>
+              <div class="field full"><label for="up-j-learned">Apa yang lancar / dipelajari hari ini?</label><textarea id="up-j-learned" rows="3" maxlength="500" required></textarea></div>
+              <div class="field full"><label for="up-j-blank">Materi yang masih nge-blank / kendala</label><textarea id="up-j-blank" rows="3" maxlength="500" required></textarea></div>
+              <div class="field full"><label for="up-j-focus-in">1 fokus utama besok</label><input id="up-j-focus-in" type="text" maxlength="140" required></div>
+              <button type="button" class="btn full" data-submit>Simpan Refleksi</button>
+            </div>
+          </form>
+          <div class="panel">
+            <div class="list-head"><h2>Riwayat Refleksi</h2><span class="muted" id="up-j-count"></span></div>
+            <ul class="up-jlist" id="up-j-list"></ul>
+          </div>
         </div>
       </div>
     </section>
