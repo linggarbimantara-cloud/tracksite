@@ -13,6 +13,15 @@ const DEFAULT_CATEGORIES = {
   transfer: ['Top-up', 'Withdrawal', 'Savings', 'Other']
 };
 const EXCLUDED_FLOW_CATS = ['Opening balance', 'Balance Adjustment'];
+const LAST_KEY = 'tracksite.finLast';
+const getLastFin = () => {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY) || '{}'); }
+  catch { return {}; }
+};
+const saveLastFin = (account, category) => {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ account, category })); }
+  catch {}
+};
 const FIN_PANES = ['flow', 'cal', 'ana', 'extra'];
 
 const EDIT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -83,6 +92,7 @@ let tagFilter = 'ALL';
 let searchQuery = '';
 let editingId = null;
 let reconcilingAccount = null;
+let appliedLastFin = false;
 let confirmDeleteKey = null;
 let confirmDeleteTimer = null;
 
@@ -161,6 +171,14 @@ function syncDropdowns() {
   else if (accts[1]) fTo.value = accts[1];
   if (accts.includes(prevTplAcc)) tplAcc.value = prevTplAcc;
 
+  if (!appliedLastFin && !editingId) {
+    const last = getLastFin();
+    if (last.account && accts.includes(last.account)) {
+      fAcc.value = last.account;
+      appliedLastFin = true;
+    }
+  }
+
   const expCats = settings.categories.expense.filter(c => !EXCLUDED_FLOW_CATS.includes(c));
   const bCat = $('#f-b-cat');
   const prevBCat = bCat.value;
@@ -168,6 +186,13 @@ function syncDropdowns() {
   if (expCats.includes(prevBCat)) bCat.value = prevBCat;
 
   syncFinanceForm();
+  if (!editingId) {
+    const last = getLastFin();
+    const fCat = $('#f-category');
+    if (last.category && Array.from(fCat.options).some(o => o.value === last.category)) {
+      fCat.value = last.category;
+    }
+  }
   syncTemplateCats();
 }
 
@@ -460,6 +485,8 @@ function renderFinance() {
 
   const limitShow = q || accountFilter !== 'ALL' || tagFilter !== 'ALL' ? 150 : 60;
   $('#f-count').textContent = rows.length ? (rows.length > limitShow ? 'Latest ' + limitShow + ' of ' + rows.length : rows.length + ' transaksi') : '';
+  const lastEl = $('#f-last-note');
+  if (lastEl) lastEl.textContent = lastRecordedText(financeItems);
   $('#f-list').innerHTML = rows.length
     ? rows.slice(0, limitShow).map(txRow).join('')
     : '<li class="empty">Tidak ada transaksi yang cocok dengan filter saat ini.</li>';
@@ -503,6 +530,16 @@ function enterEditMode(tx) {
   renderFinance();
 }
 
+function lastRecordedText(txList) {
+  const real = (txList || []).filter(t => !EXCLUDED_FLOW_CATS.includes(t.category));
+  if (!real.length) return 'Belum ada transaksi tercatat.';
+  const latest = real.reduce((a, b) => (a.date || '') >= (b.date || '') ? a : b);
+  const diff = Math.round((new Date(todayStr()) - new Date(latest.date)) / 864e5);
+  if (diff <= 0) return 'Terakhir dicatat: Hari ini';
+  if (diff === 1) return 'Terakhir dicatat: Kemarin';
+  return `Terakhir dicatat: ${diff} hari lalu (${fmtDate(latest.date)})`;
+}
+
 function exitEditMode() {
   editingId = null;
   $('#f-amount').value = '';
@@ -541,6 +578,7 @@ async function saveTransaction() {
       exitEditMode();
     } else {
       await addDoc(collection(db, "finance"), { ...payload, ts: Date.now() });
+      saveLeastFin(account, payload.category);
       if (fee > 0) {
         await addDoc(collection(db, "finance"), {
           type: 'expense', amount: fee, category: 'Admin Fee', account, to: '',
@@ -566,6 +604,8 @@ function openReconcile(acct) {
   $('#f-rec-title').textContent = 'Sesuaikan Saldo: ' + acct;
   $('#f-rec-info').textContent = 'Saldo tercatat saat ini: ' + money(cur) + '. Selisih akan dicatat sebagai "Balance Adjustment" tanpa mengacaukan laporan Income/Expenses.';
   $('#f-rec-actual').value = cur;
+  const recNote = $('#f-rec-note');
+  if (recNote) recNote.value = '';
   $('#f-reconcile-box').hidden = false;
   $('#f-rec-actual').focus();
 }
@@ -581,6 +621,10 @@ async function submitReconcile() {
     reconcilingAccount = null;
     return toast('Saldo sudah cocok, tidak ada penyesuaian.');
   }
+  const extraNote = ($('#f-rec-note')?.value || '').trim();
+  const note = extraNote
+    ? 'Penyesuaian saldo ' + reconcilingAccount + ' — ' + extraNote
+    : 'Penyesuaian saldo ' + reconcilingAccount;
   try {
     await addDoc(collection(db, "finance"), {
       type: diff > 0 ? 'income' : 'expense',
@@ -589,10 +633,11 @@ async function submitReconcile() {
       account: reconcilingAccount,
       to: '',
       date: todayStr(),
-      note: 'Penyesuaian saldo ' + reconcilingAccount,
+      note,
       tags: ['reconcile'],
       ts: Date.now()
     });
+    if ($('#f-rec-note')) $('#f-rec-note').value = '';
     $('#f-reconcile-box').hidden = true;
     reconcilingAccount = null;
     toast('Saldo berhasil disesuaikan!');

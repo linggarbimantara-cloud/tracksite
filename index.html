@@ -153,6 +153,7 @@
             <div class="field">
               <label for="f-rec-actual">Saldo asli saat ini (IDR)</label>
               <input id="f-rec-actual" type="number" step="any" inputmode="numeric" placeholder="Masukkan saldo riil di dompet / m-banking" required>
+              <div class="field full"><label for="f-rec-note">Catatan singkat selisih (opsional)</label><input id="f-rec-note" type="text" maxlength="100" placeholder="misal: jajan kegiatan / lupa catat makan"></div>
             </div>
             <button type="button" class="btn" data-submit>Sesuaikan Saldo</button>
           </form>
@@ -286,6 +287,7 @@
               <input type="search" id="f-search" placeholder="Cari kategori, catatan, akun, atau #tag..." autocomplete="off">
             </div>
             <div class="f-active-filters" id="f-active-filters" hidden></div>
+            <p class="muted" id="f-last-note" style="font-size:12px;margin:4px 0 10px"></p>
             <ul id="f-list"></ul>
           </div>
         </div>
