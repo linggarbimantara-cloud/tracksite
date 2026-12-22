@@ -1546,7 +1546,7 @@ button.is-armed, [role="button"].is-armed {
 #tab-unipath .up-toggle.on::before{content:"✓"}
 
 /* Kurikulum 7 subtes */
-.up-sub-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:14px}
+.up-sub-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .up-sub-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1.5px solid transparent;border-radius:12px;background:var(--stb);color:var(--sti);text-align:left;cursor:pointer;transition:transform .25s var(--up-ease),border-color .2s,box-shadow .2s}
 .up-sub-card:hover{transform:translateY(-2px)}
 .up-sub-card.active{border-color:var(--sti);box-shadow:0 6px 16px -10px var(--sti)}
@@ -1555,7 +1555,7 @@ button.is-armed, [role="button"].is-armed {
 .up-sc-count{margin-top:4px;font-size:13px;font-weight:700}
 .up-sc-bar{align-self:stretch;height:4px;overflow:hidden;border-radius:999px;background:color-mix(in srgb,var(--sti) 20%,transparent)}
 .up-sc-bar i{display:block;height:100%;border-radius:inherit;background:var(--sti);transition:width .5s var(--up-ease)}
-.up-cur-form{display:grid;grid-template-columns:140px minmax(0,1fr) auto;align-items:end;gap:12px;margin-bottom:14px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:color-mix(in srgb,var(--line) 25%,var(--surface))}
+.up-cur-form{display:grid;grid-template-columns:140px 210px minmax(0,1fr) auto;align-items:end;gap:12px;margin-bottom:14px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:color-mix(in srgb,var(--line) 25%,var(--surface))}
 .up-cur-form textarea{min-height:64px}
 .up-cur-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 
@@ -1712,4 +1712,38 @@ button.is-armed, [role="button"].is-armed {
   .up-pop{right:auto;left:0}
   #tab-unipath .up-tabs{display:flex;overflow-x:auto}
   #tab-unipath .up-tabs button{flex:0 0 auto}
+}
+
+/* ---------- UniPath — Kurikulum 4 Kuadran Prioritas UTBK 2027 ---------- */
+#tab-unipath [data-prio="3"]{--pr:#E11D48;--pr-bg:rgba(244,63,94,.12);--pr-ink:#BE123C}
+#tab-unipath [data-prio="4"]{--pr:#7C3AED;--pr-bg:rgba(139,92,246,.12);--pr-ink:#6D28D9}
+#tab-unipath [data-prio="1"]{--pr:#059669;--pr-bg:rgba(16,185,129,.12);--pr-ink:#047857}
+#tab-unipath [data-prio="2"]{--pr:#D97706;--pr-bg:rgba(245,158,11,.14);--pr-ink:#B45309}
+:root[data-theme="dark"] #tab-unipath [data-prio="3"]{--pr:#FB7185;--pr-bg:rgba(251,113,133,.16);--pr-ink:#FDA4AF}
+:root[data-theme="dark"] #tab-unipath [data-prio="4"]{--pr:#A78BFA;--pr-bg:rgba(167,139,250,.18);--pr-ink:#C4B5FD}
+:root[data-theme="dark"] #tab-unipath [data-prio="1"]{--pr:#34D399;--pr-bg:rgba(52,211,153,.16);--pr-ink:#6EE7B7}
+:root[data-theme="dark"] #tab-unipath [data-prio="2"]{--pr:#FBBF24;--pr-bg:rgba(251,191,36,.16);--pr-ink:#FCD34D}
+.up-sub-groups{display:grid;gap:14px;margin-bottom:14px}
+.up-sub-group-label{margin-bottom:6px;color:var(--muted);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.up-sc-meta{margin-top:2px;font-size:11px;font-weight:600;opacity:.8}
+.up-cur-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px}
+.up-cur-filters .up-chip-btn.active{border-color:var(--up-accent);background:color-mix(in srgb,var(--up-accent) 16%,var(--surface));color:var(--up-accent-strong)}
+.up-filter-sep{flex:0 0 1px;align-self:stretch;margin:0 4px;background:var(--line-strong)}
+.up-cur-list{display:grid;gap:10px}
+.up-prio{overflow:hidden;border:1px solid var(--line);border-left:4px solid var(--pr);border-radius:12px;background:var(--surface)}
+.up-prio summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;list-style:none;cursor:pointer}
+.up-prio summary::-webkit-details-marker{display:none}
+.up-prio summary::after{content:"▾";color:var(--muted);transition:transform .2s var(--up-ease)}
+.up-prio:not([open]) summary::after{transform:rotate(-90deg)}
+.up-prio-title{color:var(--pr-ink);font-size:14px;font-weight:700}
+.up-prio-badge{margin-left:auto;padding:2px 10px;border-radius:999px;background:var(--pr-bg);color:var(--pr-ink);font-size:12px;font-weight:700}
+.up-prio[open]>summary{border-bottom:1px solid var(--line);background:linear-gradient(90deg,var(--pr-bg),transparent 70%)}
+.up-prio-body{display:grid;gap:8px;padding:12px}
+.up-prio-empty{padding:4px 2px;font-size:13px}
+#tab-unipath .up-prio-sel{min-height:28px;height:28px;padding:2px 22px 2px 8px;border-radius:8px;background-color:var(--pr-bg);color:var(--pr-ink);font-size:12px;font-weight:700}
+@media (max-width: 900px) {
+  .up-sub-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .up-cur-item{flex-wrap:wrap}
+  .up-cur-item .up-act{flex-wrap:wrap}
+  .up-prio summary{flex-wrap:wrap}
 }

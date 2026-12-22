@@ -588,24 +588,29 @@
           <div class="list-head">
             <div>
               <h2>Kurikulum & Tracker Bab (7 Subtes)</h2>
-              <p class="muted">Klik kartu subtes untuk memfilter bab. Bab Belum / Sedang otomatis disarankan di Briefing Hari Ini.</p>
+              <p class="muted">Pilih subtes, lalu kejar materi P3 (sulit &amp; sering keluar) dulu. Bab Belum / Sedang disarankan otomatis di Briefing Hari Ini, urut P3 → P4 → P1 → P2.</p>
             </div>
             <div class="up-head-acts">
               <span class="pill" id="up-cur-prog">0 / 0 dikuasai</span>
+              <button type="button" class="btn btn-quiet up-tool-btn" data-up="cur-preset">Muat Kurikulum UTBK 2027</button>
               <button type="button" class="btn btn-quiet up-tool-btn" id="up-cur-add-toggle" data-up="cur-form-toggle" aria-expanded="false">+ Tambah Bab</button>
             </div>
           </div>
-          <div class="up-sub-cards" id="up-cur-cards" role="group" aria-label="Pilih Subtes"></div>
+          <div class="up-sub-groups" id="up-cur-cards" role="group" aria-label="Pilih Subtes"></div>
+          <div class="up-cur-filters" id="up-cur-filters"></div>
           <form class="up-cur-form" id="up-cur-bulk-form" hidden>
             <div class="field"><label for="up-cur-add-sub">Subtes</label>
               <select id="up-cur-add-sub"><option>PU</option><option>PPU</option><option>PBM</option><option>PK</option><option>LBI</option><option>LBE</option><option>PM</option></select>
+            </div>
+            <div class="field"><label for="up-cur-add-prio">Prioritas</label>
+              <select id="up-cur-add-prio"><option value="3">P3 — Sulit &amp; Sering</option><option value="1">P1 — Mudah &amp; Sering</option><option value="2">P2 — Mudah &amp; Jarang</option><option value="4">P4 — Sulit &amp; Jarang</option></select>
             </div>
             <div class="field"><label for="up-cur-bulk-text">Daftar bab (1 baris = 1 bab, bebas tempel banyak baris)</label>
               <textarea id="up-cur-bulk-text" rows="3" placeholder="Contoh:&#10;Penalaran Induktif&#10;Silogisme & Negasi&#10;Pola Bilangan"></textarea>
             </div>
             <button type="button" class="btn" data-submit>Simpan Bab</button>
           </form>
-          <ul class="up-list up-cur-list" id="up-cur-list"></ul>
+          <div class="up-cur-list" id="up-cur-list"></div>
         </div>
 
         <!-- Error Log Journey (data-first) + Spaced Repetition -->

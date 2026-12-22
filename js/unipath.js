@@ -17,14 +17,15 @@ import { db, $, esc, icon, pad, DATE_RE, todayStr, toDate, daysFrom, toast, publ
 /* ---------- Konstanta, Template Jadwal Notion & Daftar Subtes ---------- */
 const MODE_LABEL = { school: 'Sekolah', holiday: 'Rumah' };
 const SUBTESTS = [
-  { code: 'PU', name: 'Penalaran Umum', short: 'Penalaran Umum' },
-  { code: 'PPU', name: 'Pengetahuan & Pemahaman Umum', short: 'Pengetahuan Umum' },
-  { code: 'PBM', name: 'Pemahaman Bacaan & Menulis', short: 'Bacaan & Menulis' },
-  { code: 'PK', name: 'Pengetahuan Kuantitatif', short: 'Kuantitatif' },
-  { code: 'LBI', name: 'Literasi B. Indonesia', short: 'Literasi Indonesia' },
-  { code: 'LBE', name: 'Literasi B. Inggris', short: 'Literasi Inggris' },
-  { code: 'PM', name: 'Penalaran Matematika', short: 'Penalaran Mat.' }
+  { code: 'PU', name: 'Penalaran Umum', short: 'Penalaran Umum', group: 'TPS', questions: 30, minutes: 30 },
+  { code: 'PPU', name: 'Pengetahuan & Pemahaman Umum', short: 'Pengetahuan Umum', group: 'TPS', questions: 20, minutes: 15 },
+  { code: 'PBM', name: 'Pemahaman Bacaan & Menulis', short: 'Bacaan & Menulis', group: 'TPS', questions: 20, minutes: 25 },
+  { code: 'PK', name: 'Pengetahuan Kuantitatif', short: 'Kuantitatif', group: 'TPS', questions: 20, minutes: 20 },
+  { code: 'LBI', name: 'Literasi Bahasa Indonesia', short: 'Literasi Indonesia', group: 'LIT', questions: 30, minutes: 42.5 },
+  { code: 'LBE', name: 'Literasi Bahasa Inggris', short: 'Literasi Inggris', group: 'LIT', questions: 20, minutes: 20 },
+  { code: 'PM', name: 'Penalaran Matematika', short: 'Penalaran Mat.', group: 'LIT', questions: 20, minutes: 42.5 }
 ];
+const SUBTEST_GROUPS = [{ key: 'TPS', label: 'TPS' }, { key: 'LIT', label: 'Tes Literasi' }];
 const SUBTEST_CODES = SUBTESTS.map(s => s.code);
 const ERROR_TYPES = ['Conceptual', 'Reading', 'Careless', 'Time', 'Strategy'];
 const ERROR_STATUSES = ['Not Understood', 'Understand but Unstable', 'Mastered'];
@@ -48,6 +49,56 @@ const ERROR_DIAGNOSIS = {
 };
 const RANK_TITLES = [[9, 'Legenda UGM'], [6, 'Penakluk Gerbang Kampus'], [4, 'Bantara Pejuang UTBK'], [2, 'Pendaki Konsisten'], [1, 'Calon Petualang']];
 const PENDAKIAN_POS = [['Start: Pos Persiapan', 'Niat & target kampus', 0], ['Pos 1: Fondasi', 'Bab & error mulai terkuasai', 500], ['Pos 2: Kemah Latihan', 'Soal & tryout rutin', 1250], ['Finish: Gerbang Kampus', 'Siap tempur UTBK', 2500]];
+// 4 Kuadran Prioritas UTBK 2027. Urutan tampil: sulit dulu (P3 → P4), mudah sebagai penutup (P1 → P2).
+const PRIORITY_ORDER = [3, 4, 1, 2];
+const PRIORITY_CHOICES = [3, 1, 2, 4];
+const PRIORITY_LABEL = { 3: 'P3 — Sulit & Sering Keluar', 4: 'P4 — Sulit & Jarang Keluar', 1: 'P1 — Mudah & Sering Keluar', 2: 'P2 — Mudah & Jarang Keluar' };
+const CURRICULUM_FILTERS = [['ALL', 'Semua'], ['Belum', 'Belum'], ['Review', 'Review'], ['Kuasai', 'Kuasai']];
+
+// Dataset resmi 149 materi: { subtes: { prioritas: [judul...] } }
+const CURRICULUM_PRESET = {
+  PU: {
+    1: ['Menentukan Simpulan', 'Menentukan Pernyataan Benar - Salah', 'Menentukan Pernyataan Memperkuat & Memperlemah', 'Analisis Penyajian Data Berupa Grafik', 'Deret Pola Bilangan', 'Persentase', 'Operasi Bilangan Dasar'],
+    2: ['Logika Analitik', 'Rasio dan Perbandingan', 'Modus Ponens dan Tollens', 'Perbandingan Senilai dan Berbalik Nilai', 'Aritmetika Sosial'],
+    3: ['Silogisme', 'Pernyataan Mungkin Benar Mungkin Salah', 'Menentukan Kualitas Simpulan', 'Kesesuaian Pernyataan', 'Peluang Dasar', 'Hubungan Kausalitas']
+  },
+  PPU: {
+    1: ['Makna Kata', 'Sinonim dan Antonim', 'Tata Kalimat', 'Perumpamaan', 'Makna Imbuhan', 'Melengkapi Kalimat Rumpang', 'Pola Kalimat', 'Frasa dan Klausa', 'Hubungan Antar Kata', 'Bahasa Panda', 'Kalimat Aktif dan Pasif', 'Menentukan Ungkapan yang Tepat', 'Tujuan Penulisan Kalimat'],
+    2: ['Hiponim - Hipernim', 'Menentukan Pesan Tersirat', 'Kata Konotatif dan Denotatif', 'Kalimat Fakta dan Kalimat Opini', 'Sikap dan Tujuan Penulis'],
+    3: ['Gagasan Utama dan Kalimat Utama', 'Menentukan Simpulan Teks', 'Hubungan Antar Paragraf', 'Kalimat Logis dan Tidak Logis', 'Melengkapi Gagasan Menjadi Padu']
+  },
+  PBM: {
+    1: ['Aturan Tanda Baca', 'Penulisan Huruf Kapital dan Huruf Miring', 'Kata Baku dan Kata Serapan', 'Frasa dan Klausa', 'Kalimat Inti dan Inti Kalimat', 'Menentukan Judul Bacaan', 'Kata Rujukan', 'Aturan Penulisan Kata Asing'],
+    2: ['Imbuhan', 'Aturan Penulisan Angka dan Bilangan', 'Kata Depan dan Partikel', 'Aturan Penulisan Kata Ulang', 'Struktur Kalimat', 'Penulisan Akronim dan Singkatan', 'Aturan Penulisan Kata Pemerinci'],
+    3: ['Kalimat Utama dan Gagasan Utama', 'Kalimat Efektif', 'Konjungsi dan Kalimat Majemuk', 'Menyempurnakan Kalimat', 'Melengkapi Kalimat dan Menentukan Sisipan', 'Menyusun Kalimat Menjadi Paragraf Logis', 'Menentukan Makna Kalimat', 'Perluasan Kalimat dan Paragraf Padu', 'Makna Kata dan Bentuk Kalimat']
+  },
+  PK: {
+    1: ['Fungsi Komposisi dan Invers', 'Matriks', 'Barisan Aritmatika', 'Barisan Geometri', 'Statistika', 'Operasi Bilangan', 'Operasi Aljabar Terdefinisi', 'Aturan Bilangan dan KPK FPB', 'Trigonometri', 'SPLDV dan SPLTV', 'Flow Chart', 'Mengurutkan Bilangan', 'Sudut dan Segitiga', 'Perbandingan dan Rasio'],
+    2: ['Himpunan dan Diagram Venn', 'Kaidah Pencacahan', 'Limit', 'Turunan', 'Nilai Mutlak', 'Eksponen dan Bentuk Akar'],
+    3: ['Persamaan Kuadrat', 'Peluang', 'Permutasi dan Kombinasi', 'Grafik Fungsi Linear', 'Grafik Fungsi Kuadrat', 'Bangun Datar dan Koordinat', 'Logaritma', 'Transformasi Geometri', 'Aritmetika Sosial'],
+    4: ['Integral', 'Lingkaran']
+  },
+  LBI: {
+    1: ['Menentukan Makna Kontekstual Kata', 'Sebab dan Akibat dalam Teks Eksplanasi', 'Mengidentifikasi Tujuan Penulis dan Sikap Penulis', 'Kesesuaian Pernyataan'],
+    2: ['Menafsirkan Diagram Grafik / Tabel', 'Kelemahan Sebuah Paragraf', 'Pernyataan Implisit dan Eksplisit'],
+    3: ['Analisis Unsur Teks', 'Mencari Info Relevan', 'Menyimpulkan Isi Bacaan', 'Gagasan Utama dan Gagasan Penjelas']
+  },
+  LBE: {
+    1: ['True / False / Not Given Statement', "Author's Attitude or Opinion", 'Diagram / Chart', 'Restating Sentence / Phrase', 'Identifying Purpose', 'Identifying Tone and Style'],
+    2: ['Gap Filling Exercise', 'Determining The Meaning of a Sentence in Context', 'Identifying the Theme of a Literary Text', 'Distinguishing Facts from Opinions'],
+    3: ['Identifying Main Idea', 'Summary and Paraphrasing', 'Finding Synonyms or Antonyms', 'Comparing 2 Paragraphs or Text', 'Words Meaning', 'Determining The Relevance of Statements'],
+    4: ['Predicting Outcomes', 'Identifying Cause and Effect Relationships']
+  },
+  PM: {
+    1: ['Statistika', 'Peluang', 'Analisis Penyajian Data Berupa Grafik', 'Jarak, Kecepatan, dan Waktu', 'Koordinat Kartesius', 'Barisan dan Deret'],
+    2: ['Bunga Majemuk', 'Soal Cerita KPK', 'Perbandingan dan Rasio', 'SPLTV'],
+    3: ['Permutasi dan Kombinasi', 'Kaidah Pencacahan', 'Segitiga dan Kesebangunan', 'Aritmetika Sosial', 'Kesesuaian Pernyataan', 'Geometri Bangun Datar dan Ruang', 'Geometri Analitik', 'Menentukan Domain Fungsi', 'Analisis Soal Cerita Flowchart', 'Skala', 'Sistem Pertidaksamaan', 'Ruang Spasial'],
+    4: ['Lingkaran dan Gerak Melingkar', 'Grafik Fungsi Kuadrat']
+  }
+};
+const PRESET_ITEMS = Object.entries(CURRICULUM_PRESET).flatMap(([sub, byPriority]) =>
+  Object.entries(byPriority).flatMap(([priority, titles]) => titles.map(title => ({ sub, priority: Number(priority), title }))));
+
 const BIMBEL_SLOTS = [['b', 'Beforenoon'], ['n', 'Noon'], ['a', 'Afternoon']];
 
 // [id, mulai, selesai, aktivitas, tujuan, kategori, tautan]
@@ -124,7 +175,11 @@ const uniData = {
   prodi: []
 };
 const uiState = {
-  activeCurSub: 'ALL',
+  activeCurSub: 'PU',
+  curStatusFilter: 'ALL',
+  curFocus: false,
+  curOpen: {},
+  presetBusy: false,
   errKindFilter: 'all',
   errShowMastered: false,
   errDueOnly: false,
@@ -562,7 +617,9 @@ function renderTodayStrip() {
   const totalMinutes = sessions.reduce((sum, row) => sum + (durationMinutes(row.start, row.end) || 0), 0);
   const due = getDueItems();
   const suggestions = uniData.curriculum
-    .filter(c => pills.some(p => p.code === c.sub) && (c.status === 'Belum' || c.status === 'Sedang')).slice(0, 2);
+    .filter(c => pills.some(p => p.code === c.sub) && (c.status === 'Belum' || c.status === 'Sedang'))
+    .sort((a, b) => PRIORITY_ORDER.indexOf(priorityOf(a)) - PRIORITY_ORDER.indexOf(priorityOf(b))) // sulit dulu, mudah belakangan
+    .slice(0, 2);
   const isRunDay = pills.some(p => /jogging/i.test(p.label));
 
   const sessionCards = sessions.map(row => {
@@ -840,39 +897,115 @@ function decayInfo(item) {
   return { cls: 'stale', label: 'Perlu review · ' + days + ' hari lalu', title: 'Perlu review · ' + days + ' hari lalu' };
 }
 
+// Item lama tanpa field priority tetap aman: fallback ke P1.
+const priorityOf = item => [1, 2, 3, 4].includes(Number(item.priority)) ? Number(item.priority) : 1;
+const curKey = item => item.sub + '|' + String(item.title || '').toLowerCase().trim();
+const formatMinutes = value => String(value).replace('.', ',');
+
+function selectCurriculumSub(code) {
+  uiState.activeCurSub = SUBTEST_CODES.includes(code) ? code : 'PU';
+  PRIORITY_ORDER.forEach(p => { delete uiState.curOpen[uiState.activeCurSub + ':' + p]; }); // default: P3 terbuka, lainnya terlipat
+  renderCurriculum();
+}
+
+function curriculumRowHtml(item, today) {
+  const priority = priorityOf(item);
+  const isDue = item.status === 'Review' && DATE_RE.test(item.nextReviewDate || '') && item.nextReviewDate <= today;
+  const reviewBadge = item.status === 'Review' && item.nextReviewDate
+    ? '<span class="pill ' + (isDue ? 'bad' : '') + '">' + (isDue ? 'Review Sekarang' : 'Rev ' + formatDateId(item.nextReviewDate)) + '</span>' : '';
+  const decay = decayInfo(item);
+  const errCount = uniData.errors.filter(e => e.chapterId === item.id && e.status !== 'Mastered').length;
+  return '<div class="up-item up-cur-item' + (item.status === 'Kuasai' ? ' done' : '') + '">' +
+    '<div class="up-cur-main"><b>' + esc(item.title) + '</b>' + reviewBadge +
+      (decay ? '<span class="up-decay ' + decay.cls + '" title="' + esc(decay.title) + '"><i></i>' + esc(decay.label) + '</span>' : '') +
+      (errCount ? '<button type="button" class="up-bl" data-up="chap-errors" data-id="' + esc(item.id) + '" title="Lihat error bab ini">⚠ ' + errCount + ' error</button>' : '') + '</div>' +
+    '<div class="up-act">' +
+      (isDue ? '<button type="button" class="up-mini-act" data-up="cur-rev" data-id="' + esc(item.id) + '" data-op="next">Mantap</button>' : '') +
+      (item.status !== 'Belum' && !isDue ? '<button type="button" class="up-mini-act" data-up="cur-touch" data-id="' + esc(item.id) + '">' + (item.status === 'Review' ? 'Review ✓' : 'Sentuh') + '</button>' : '') +
+      '<select class="up-prio-sel" data-prio="' + priority + '" data-up-cur-prio="' + esc(item.id) + '" aria-label="Prioritas">' +
+        PRIORITY_CHOICES.map(n => '<option value="' + n + '"' + (n === priority ? ' selected' : '') + '>P' + n + '</option>').join('') + '</select>' +
+      '<select class="up-inline-sel st-cur-' + slug(item.status) + '" data-up-cur-status="' + esc(item.id) + '" aria-label="Status materi">' +
+        CUR_STATUSES.map(st => '<option value="' + st + '"' + (item.status === st ? ' selected' : '') + '>' + st + '</option>').join('') + '</select>' +
+      '<button type="button" class="icon-btn danger" data-up="cur-del" data-id="' + esc(item.id) + '" aria-label="Hapus">' + icon('x') + '</button>' +
+    '</div></div>';
+}
+
 function renderCurriculum() {
-  const all = uniData.curriculum, active = uiState.activeCurSub, today = todayStr();
+  const all = uniData.curriculum, today = todayStr();
+  const active = SUBTEST_CODES.includes(uiState.activeCurSub) ? uiState.activeCurSub : 'PU';
   $('#up-cur-prog').textContent = all.filter(c => c.status === 'Kuasai').length + ' / ' + all.length + ' dikuasai';
 
-  $('#up-cur-cards').innerHTML = SUBTESTS.map(sub => {
-    const items = all.filter(c => c.sub === sub.code), mastered = items.filter(c => c.status === 'Kuasai').length;
-    const percent = items.length ? Math.round(mastered / items.length * 100) : 0;
-    return '<button type="button" class="up-sub-card' + (active === sub.code ? ' active' : '') + '" data-sub="' + sub.code + '" data-up="cur-sub" aria-pressed="' + (active === sub.code) + '">' +
-      '<span class="up-sc-code">' + sub.code + '</span><span class="up-sc-name">' + esc(sub.short) + '</span>' +
-      '<span class="up-sc-count num">' + mastered + '/' + items.length + '</span><span class="up-sc-bar"><i style="width:' + percent + '%"></i></span></button>';
+  // 7 kartu subtes, dikelompokkan TPS & Tes Literasi
+  $('#up-cur-cards').innerHTML = SUBTEST_GROUPS.map(group => {
+    const subs = SUBTESTS.filter(sub => sub.group === group.key);
+    const questions = subs.reduce((sum, sub) => sum + sub.questions, 0), minutes = subs.reduce((sum, sub) => sum + sub.minutes, 0);
+    return '<div class="up-sub-group"><div class="up-sub-group-label">' + group.label + ' (' + questions + ' soal · ' + formatMinutes(minutes) + ' mnt)</div><div class="up-sub-cards">' +
+      subs.map(sub => {
+        const items = all.filter(c => c.sub === sub.code), mastered = items.filter(c => c.status === 'Kuasai').length;
+        const percent = items.length ? Math.round(mastered / items.length * 100) : 0;
+        return '<button type="button" class="up-sub-card' + (active === sub.code ? ' active' : '') + '" data-sub="' + sub.code + '" data-up="cur-sub" aria-pressed="' + (active === sub.code) + '">' +
+          '<span class="up-sc-code">' + sub.code + '</span><span class="up-sc-name">' + esc(sub.short) + '</span>' +
+          '<span class="up-sc-meta num">' + sub.questions + ' soal · ' + formatMinutes(sub.minutes) + ' mnt</span>' +
+          '<span class="up-sc-count num">' + mastered + '/' + items.length + '</span><span class="up-sc-bar"><i style="width:' + percent + '%"></i></span></button>';
+      }).join('') + '</div></div>';
   }).join('');
 
-  const list = (active === 'ALL' ? all : all.filter(c => c.sub === active))
-    .slice().sort((a, b) => SUBTEST_CODES.indexOf(a.sub) - SUBTEST_CODES.indexOf(b.sub));
+  // Filter cepat
+  $('#up-cur-filters').innerHTML = CURRICULUM_FILTERS.map(([key, label]) =>
+    '<button type="button" class="up-chip-btn' + (uiState.curStatusFilter === key ? ' active' : '') + '" data-up="cur-filter" data-f="' + key + '" aria-pressed="' + (uiState.curStatusFilter === key) + '">' + label + '</button>').join('') +
+    '<span class="up-filter-sep"></span>' +
+    '<button type="button" class="up-chip-btn' + (uiState.curFocus ? ' active' : '') + '" data-up="cur-focus" aria-pressed="' + uiState.curFocus + '">Fokus P3 & P1</button>';
+
+  // Akordeon 4 kuadran untuk subtes terpilih (P3 terbuka otomatis)
+  const forSub = all.filter(c => c.sub === active);
+  const statusFilter = uiState.curStatusFilter;
+  const passes = item => statusFilter === 'ALL' || (statusFilter === 'Belum' ? (item.status === 'Belum' || item.status === 'Sedang') : item.status === statusFilter);
   const addButton = '<button type="button" class="up-chip-btn" data-up="cur-form-open">+ Tambah Bab</button>';
-  $('#up-cur-list').innerHTML = list.length ? list.map(item => {
-    const isDue = item.status === 'Review' && DATE_RE.test(item.nextReviewDate || '') && item.nextReviewDate <= today;
-    const reviewBadge = item.status === 'Review' && item.nextReviewDate
-      ? '<span class="pill ' + (isDue ? 'bad' : '') + '">' + (isDue ? 'Review Sekarang' : 'Rev ' + formatDateId(item.nextReviewDate)) + '</span>' : '';
-    const decay = decayInfo(item);
-    const errCount = uniData.errors.filter(e => e.chapterId === item.id && e.status !== 'Mastered').length;
-    return '<li class="up-item up-cur-item' + (item.status === 'Kuasai' ? ' done' : '') + '">' +
-      '<div class="up-cur-main"><span class="up-sp" data-sub="' + item.sub + '">' + item.sub + '</span><b>' + esc(item.title) + '</b>' + reviewBadge +
-        (decay ? '<span class="up-decay ' + decay.cls + '" title="' + esc(decay.title) + '"><i></i>' + esc(decay.label) + '</span>' : '') +
-        (errCount ? '<button type="button" class="up-bl" data-up="chap-errors" data-id="' + esc(item.id) + '" title="Lihat error bab ini">⚠ ' + errCount + ' error</button>' : '') + '</div>' +
-      '<div class="up-act">' +
-        (isDue ? '<button type="button" class="up-mini-act" data-up="cur-rev" data-id="' + esc(item.id) + '" data-op="next">Mantap</button>' : '') +
-        (item.status !== 'Belum' && !isDue ? '<button type="button" class="up-mini-act" data-up="cur-touch" data-id="' + esc(item.id) + '">' + (item.status === 'Review' ? 'Review ✓' : 'Sentuh') + '</button>' : '') +
-        '<select class="up-inline-sel st-cur-' + slug(item.status) + '" data-up-cur-status="' + esc(item.id) + '" aria-label="Status materi">' +
-          CUR_STATUSES.map(st => '<option value="' + st + '"' + (item.status === st ? ' selected' : '') + '>' + st + '</option>').join('') + '</select>' +
-        '<button type="button" class="icon-btn danger" data-up="cur-del" data-id="' + esc(item.id) + '" aria-label="Hapus">' + icon('x') + '</button>' +
-      '</div></li>';
-  }).join('') : '<li class="empty">' + (all.length ? 'Belum ada bab untuk <b>' + active + '</b>. ' : 'Kurikulum masih kosong. ') + addButton + '</li>';
+  if (!forSub.length) {
+    $('#up-cur-list').innerHTML = '<p class="empty">' + (all.length ? 'Belum ada bab untuk <b>' + active + '</b>. ' : 'Kurikulum masih kosong. ') +
+      '<button type="button" class="up-chip-btn" data-up="cur-preset">Muat Kurikulum UTBK 2027</button> ' + addButton + '</p>';
+    return;
+  }
+  $('#up-cur-list').innerHTML = PRIORITY_ORDER.filter(p => !(uiState.curFocus && (p === 2 || p === 4))).map(p => {
+    const group = forSub.filter(c => priorityOf(c) === p);
+    if (p === 4 && !group.length) return '';
+    const mastered = group.filter(c => c.status === 'Kuasai').length, shown = group.filter(passes);
+    const key = active + ':' + p, open = key in uiState.curOpen ? uiState.curOpen[key] : p === 3;
+    return '<details class="up-prio" data-prio="' + p + '" data-cur-key="' + key + '"' + (open ? ' open' : '') + '>' +
+      '<summary><span class="up-prio-title">' + PRIORITY_LABEL[p] + '</span><span class="up-prio-badge num">' + mastered + ' / ' + group.length + ' dikuasai</span></summary>' +
+      '<div class="up-prio-body">' + (shown.length ? shown.map(item => curriculumRowHtml(item, today)).join('')
+        : '<p class="muted up-prio-empty">' + (group.length ? 'Tidak ada bab pada filter ini.' : 'Belum ada bab di kuadran ini. ' + addButton) + '</p>') + '</div></details>';
+  }).join('');
+}
+
+// Preset 1-klik: 149 materi, anti-duplikat sub + judul (huruf kecil, trim). Progres yang sudah ada tidak tertimpa.
+async function loadCurriculumPreset() {
+  if (uiState.presetBusy) return;
+  uiState.presetBusy = true;
+  try {
+    const ref = doc(db, 'settings', 'unipath_curriculum');
+    let current = uniData.curriculum;
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists() && Array.isArray(snap.data().items)) current = snap.data().items;
+    } catch (error) { console.warn('UniPath: gagal membaca kurikulum sebelum preset, memakai data lokal.', error); }
+    const existing = new Set(current.map(curKey));
+    const stamp = Date.now().toString(36);
+    const fresh = [];
+    PRESET_ITEMS.forEach((item, index) => {
+      if (existing.has(curKey(item))) return;
+      existing.add(curKey(item));
+      fresh.push({ id: 'k_' + stamp + '_' + index, sub: item.sub, title: item.title, status: 'Belum', priority: item.priority, nextReviewDate: '', lastTouched: '' });
+    });
+    if (!fresh.length) return toast('Semua materi preset sudah ada.');
+    await setDoc(ref, { items: current.concat(fresh), ts: Date.now() }, { merge: true });
+    toast(fresh.length + ' materi baru ditambahkan (dari ' + PRESET_ITEMS.length + ').');
+  } catch (error) {
+    console.error(error);
+    toast('Gagal memuat kurikulum ke Cloud', 'error');
+  } finally {
+    uiState.presetBusy = false;
+  }
 }
 
 function submitCurriculumBulk() {
@@ -882,18 +1015,19 @@ function submitCurriculumBulk() {
   if (!lines.length) return toast('Masukkan minimal 1 nama bab.', 'error');
 
   const sub = $('#up-cur-add-sub').value;
+  const priority = [1, 2, 3, 4].includes(Number($('#up-cur-add-prio').value)) ? Number($('#up-cur-add-prio').value) : 1;
   const existing = new Set(uniData.curriculum.filter(c => c.sub === sub).map(c => c.title.toLowerCase()));
   const added = [];
   lines.forEach((title, i) => {
     const key = title.toLowerCase();
     if (existing.has(key)) return;
     existing.add(key);
-    added.push({ id: 'c_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5), sub, title: title.slice(0, 120), status: 'Belum', nextReviewDate: '', lastTouched: '' });
+    added.push({ id: 'c_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5), sub, title: title.slice(0, 120), status: 'Belum', priority, nextReviewDate: '', lastTouched: '' });
   });
   if (!added.length) return toast('Semua bab tersebut sudah ada di ' + sub + '.');
   return saveCurriculum(uniData.curriculum.concat(added)).then(() => {
     $('#up-cur-bulk-text').value = '';
-    toast(added.length + ' bab ditambahkan ke ' + sub + '!');
+    toast(added.length + ' bab ditambahkan ke ' + sub + ' (P' + priority + ')!');
   });
 }
 
@@ -1941,8 +2075,7 @@ export function initUniPath() {
         $('#up-curriculum-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     } else if (action === 'cur-sub') {
-      uiState.activeCurSub = uiState.activeCurSub === el.dataset.sub ? 'ALL' : el.dataset.sub;
-      renderCurriculum();
+      selectCurriculumSub(el.dataset.sub);
     } else if (action === 'cur-del') {
       const next = uniData.curriculum.filter(c => c.id !== id);
       saveCurriculum(next).then(() => toast('Bab dihapus'));
@@ -2029,6 +2162,14 @@ export function initUniPath() {
       toggleDrawer('up-to-form', 'up-to-toggle');
     } else if (action === 'doc-form-toggle') {
       toggleDrawer('up-doc-form', 'up-doc-toggle');
+    } else if (action === 'cur-filter') {
+      uiState.curStatusFilter = CURRICULUM_FILTERS.some(([key]) => key === el.dataset.f) ? el.dataset.f : 'ALL';
+      renderCurriculum();
+    } else if (action === 'cur-focus') {
+      uiState.curFocus = !uiState.curFocus;
+      renderCurriculum();
+    } else if (action === 'cur-preset') {
+      loadCurriculumPreset();
     } else if (action === 'cur-touch') {
       touchChapter(id);
     } else if (action === 'chap-errors') {
@@ -2067,6 +2208,9 @@ export function initUniPath() {
       const next = normalizeSettings(uniData.settings);
       next.sessionNotes[next.mode][t.dataset.upSlotNote] = t.value.trim();
       saveSettings(next);
+    } else if (t.matches('[data-up-cur-prio]')) {
+      const id = t.dataset.upCurPrio, priority = Number(t.value) || 1;
+      saveCurriculum(uniData.curriculum.map(c => c.id === id ? { ...c, priority } : c));
     } else if (t.matches('[data-up-cur-status]')) {
       const id = t.dataset.upCurStatus;
       const status = t.value;
@@ -2102,6 +2246,12 @@ export function initUniPath() {
       updateSimResult();
     }
   });
+
+  // Ingat buka/tutup akordeon kuadran agar tidak reset saat data di-render ulang (event toggle tidak bubble -> capture)
+  section.addEventListener('toggle', e => {
+    const details = e.target;
+    if (details && details.matches && details.matches('details[data-cur-key]')) uiState.curOpen[details.dataset.curKey] = details.open;
+  }, true);
 
   // Simpan inline note saat menekan Enter lalu lepas fokus
   section.addEventListener('keydown', e => {
