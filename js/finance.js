@@ -578,7 +578,7 @@ async function saveTransaction() {
       exitEditMode();
     } else {
       await addDoc(collection(db, "finance"), { ...payload, ts: Date.now() });
-      saveLeastFin(account, payload.category);
+      saveLastFin(account, payload.category);
       if (fee > 0) {
         await addDoc(collection(db, "finance"), {
           type: 'expense', amount: fee, category: 'Admin Fee', account, to: '',
